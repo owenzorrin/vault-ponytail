@@ -61,6 +61,12 @@ describe('redactText', () => {
     expect(res.text).not.toContain('custom-tok-123')
   })
 
+  it('scrubs sentence-ending IPv4 addresses while preserving longer dotted OIDs', () => {
+    const res = redactText('Failed connecting to 10.0.0.5. OID 1.2.840.113549.1 stays intact.')
+    expect(res.text).toBe('Failed connecting to [REDACTED_IP]. OID 1.2.840.113549.1 stays intact.')
+    expect(res.counts.ip).toBe(1)
+  })
+
   it('scrubs PEM private keys across multiple lines', () => {
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----'
     const res = redactText(pem)
