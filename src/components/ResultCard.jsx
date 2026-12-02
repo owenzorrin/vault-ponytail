@@ -25,6 +25,9 @@ function ResultCard({ result, rank, defaultOpen }) {
         {entry.enterprise && (
           <span className="badge enterprise" title="Vault Enterprise feature or error">Enterprise</span>
         )}
+        {entry.tier === 2 && (
+          <span className="badge auto-indexed" title="Matched from auto-extracted Vault server log index">Auto-indexed</span>
+        )}
         <span className={`loc loc-${entry.location}`} title={LOCATION_HINT[entry.location]}>
           {LOCATION_LABEL[entry.location]}
         </span>
