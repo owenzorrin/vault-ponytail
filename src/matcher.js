@@ -266,28 +266,35 @@ function synthesizeTier2Entry(item) {
 
 function matchTier2(lines, unmatchedLines) {
   if (unmatchedLines.length === 0) return []
-  const hits = []
-  for (const item of compiledLogIndex) {
-    const matched = []
-    let loggerAffinity = false
-    for (const line of unmatchedLines) {
-      if (item.re.test(line)) {
-        matched.push(line)
-        if (loggerSubsystem(line) === item.rec.s) loggerAffinity = true
+  const byItem = new Map()
+  for (const line of unmatchedLines) {
+    const lineSub = loggerSubsystem(line)
+    let best = null
+    for (const item of compiledLogIndex) {
+      if (!item.re.test(line)) continue
+      const loggerAffinity = lineSub === item.rec.s
+      const score = Math.min(0.48 + Math.min(item.staticLen / 200, 0.25) + (loggerAffinity ? 0.05 : 0), 0.78)
+      if (!best || score > best.score || (score === best.score && item.staticLen > best.item.staticLen)) {
+        best = { item, score }
       }
     }
-    if (matched.length === 0) continue
-    const score = Math.min(0.48 + Math.min(item.staticLen / 200, 0.25) + (loggerAffinity ? 0.05 : 0), 0.78)
-    hits.push({
-      entry: synthesizeTier2Entry(item),
-      score,
-      regexHits: 1,
-      overlap: 1,
-      matchedPatterns: [item.rec.m],
-      matchedLines: matched,
-    })
+    if (!best) continue
+    const existing = byItem.get(best.item.idx)
+    if (existing) {
+      existing.matchedLines.push(line)
+      if (best.score > existing.score) existing.score = best.score
+    } else {
+      byItem.set(best.item.idx, {
+        entry: synthesizeTier2Entry(best.item),
+        score: best.score,
+        regexHits: 1,
+        overlap: 1,
+        matchedPatterns: [best.item.rec.m],
+        matchedLines: [line],
+      })
+    }
   }
-  return hits
+  return [...byItem.values()]
 }
 
 const PATH_SUBSYSTEMS = [

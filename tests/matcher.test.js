@@ -322,6 +322,12 @@ describe('Tier 2 auto-indexed Vault log fallback', async () => {
     ].join('\n'))
     expect(mixed[0].entry.tier).toBeUndefined()
   })
+
+  it('emits only the most specific Tier 2 template per line (no substring duplicates)', () => {
+    const res = analyze('[WARN] storage.raft: raft join: failed to unseal core')
+    expect(res.length).toBe(1)
+    expect(res[0].entry.subsystem).toBe('raft')
+  })
 })
 
 describe('Tier 3 smart NoMatch fallback', async () => {
