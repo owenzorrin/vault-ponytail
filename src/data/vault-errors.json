@@ -5346,8 +5346,8 @@
           "command": "vault read sys/replication/performance/status && vault read sys/replication/dr/status"
         },
         {
-          "step": "Generate a fresh secondary-token on the primary (matching DR vs Performance mode) and update/re-enable the secondary",
-          "command": "vault write sys/replication/performance/primary/secondary-token id=<secondary-id>"
+          "step": "Generate a fresh secondary-token on the primary (use performance or dr to match the replication mode) and update/re-enable the secondary",
+          "command": "vault write sys/replication/<performance|dr>/primary/secondary-token id=<secondary-id>"
         }
       ],
       "references": [
