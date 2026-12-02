@@ -6050,8 +6050,8 @@
           "command": "grep -i disable_mlock /etc/vault.d/vault.hcl"
         },
         {
-          "step": "List currently loaded snapshots and unload any stale snapshot before loading a new one",
-          "command": "vault list sys/storage/raft/snapshot-auto/loaded || vault read sys/storage/raft/snapshot-load"
+          "step": "List currently loaded snapshots (then unload any stale snapshot with vault delete sys/storage/raft/snapshot-load/<id>)",
+          "command": "vault list sys/storage/raft/snapshot-load"
         },
         {
           "step": "Verify snapshot archive integrity and free disk space on the Vault host",
