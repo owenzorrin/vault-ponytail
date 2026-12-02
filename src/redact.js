@@ -23,13 +23,17 @@ const RULES = [
   {
     key: 'auth_header',
     label: 'auth header',
-    re: /(X-Vault-Token\s*:\s*)(?!\[REDACTED_)([^\s"']+|"[^"]*"|'[^']*')/gi,
-    replace: (_, prefix) => `${prefix}[REDACTED_VAULT_TOKEN]`,
+    re: /(["']?X-Vault-Token["']?[ \t]*:[ \t]*)(?:("(?!\[REDACTED_)(?:\\.|[^"\\\r\n])+")|('(?!\[REDACTED_)(?:\\.|[^'\\\r\n])+')|(?!\[REDACTED_|["'])([^\s"',}\]]+))/gi,
+    replace: (_, prefix, dq, sq) => {
+      if (dq) return `${prefix}"[REDACTED_VAULT_TOKEN]"`
+      if (sq) return `${prefix}'[REDACTED_VAULT_TOKEN]'`
+      return `${prefix}[REDACTED_VAULT_TOKEN]`
+    },
   },
   {
     key: 'auth_header',
     label: 'auth header',
-    re: /(Authorization\s*:\s*(?:Bearer|Basic)\s+)(?!\[REDACTED_)([^\s"']+)/gi,
+    re: /(["']?Authorization["']?[ \t]*:[ \t]*["']?(?:Bearer|Basic)[ \t]+)(?!\[REDACTED_)([^\s"',}\]]+)/gi,
     replace: (_, prefix) => `${prefix}[REDACTED_AUTH]`,
   },
   {

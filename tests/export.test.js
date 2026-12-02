@@ -47,6 +47,20 @@ describe('redactText', () => {
     expect(res.text).not.toContain('two words')
   })
 
+  it('scrubs JSON Authorization and X-Vault-Token headers without crossing lines when empty', () => {
+    const sample = [
+      '{"Authorization": "Basic dXNlcjpwYXNz", "X-Vault-Token": "custom-tok-123"}',
+      'X-Vault-Token: ',
+      'Authorization: Bearer ',
+      '2024-05-01T10:00:00Z [ERROR] core: intact line',
+    ].join('\n')
+    const res = redactText(sample)
+    expect(res.text).toContain('{"Authorization": "Basic [REDACTED_AUTH]", "X-Vault-Token": "[REDACTED_VAULT_TOKEN]"}')
+    expect(res.text).toContain('X-Vault-Token: \nAuthorization: Bearer \n2024-05-01T10:00:00Z [ERROR] core: intact line')
+    expect(res.text).not.toContain('dXNlcjpwYXNz')
+    expect(res.text).not.toContain('custom-tok-123')
+  })
+
   it('scrubs PEM private keys across multiple lines', () => {
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----'
     const res = redactText(pem)
