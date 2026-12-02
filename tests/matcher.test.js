@@ -261,6 +261,10 @@ describe('analyze: real-world log lines', () => {
     expect(analyze('')).toEqual([])
   })
 
+  it('matches user lockout errors', () => {
+    expect(top('[ERROR] core: login attempts exceeded, user is locked out: request_path=auth/userpass/login/alice')).toEqual(['auth-user-locked-out'])
+  })
+
   it('matches Vault Enterprise WAL overload on token creation', () => {
     const line = '[ERROR] core: failed to create token: error="failed to persist accessor index entry: overloaded, try again later"'
     expect(top(line)).toEqual(['wal-overloaded'])
