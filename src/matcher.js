@@ -233,7 +233,8 @@ const FORMAT_VERB_RE = /%[+\-#0 ]*\d*(?:\.\d+)?[vTtbcdoqxXUeEfFgGspw]/g
 function compileTemplate(msg) {
   const parts = msg.split(FORMAT_VERB_RE)
   const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')
-  const staticLen = parts.join('').replace(/[^a-z0-9]/gi, '').length
+  const withoutLogger = parts.join('').replace(/^[a-z][\w-]*(?:\.[\w-]+)*:\s*/i, '')
+  const staticLen = withoutLogger.replace(/[^a-z0-9]/gi, '').length
   return { re: new RegExp(escaped, 'i'), staticLen }
 }
 
@@ -274,7 +275,12 @@ function matchTier2(lines, unmatchedLines) {
       if (!item.re.test(line)) continue
       const loggerAffinity = lineSub === item.rec.s
       const score = Math.min(0.48 + Math.min(item.staticLen / 200, 0.25) + (loggerAffinity ? 0.05 : 0), 0.78)
-      if (!best || score > best.score || (score === best.score && item.staticLen > best.item.staticLen)) {
+      const better =
+        !best ||
+        score > best.score ||
+        (score === best.score && item.staticLen > best.item.staticLen) ||
+        (score === best.score && item.staticLen === best.item.staticLen && !item.rec.e && Boolean(best.item.rec.e))
+      if (better) {
         best = { item, score }
       }
     }

@@ -303,12 +303,16 @@ describe('Tier 2 auto-indexed Vault log fallback', async () => {
   })
 
   it('falls back to Tier 2 for uncataloged Vault & Enterprise server log errors', () => {
-    const res = analyze('2024-05-01T10:00:00.000Z [ERROR] core: failed to audit request: path=secret/data/foo')
-    expect(res.length).toBeGreaterThan(0)
-    expect(res[0].entry.tier).toBe(2)
-    expect(res[0].entry.subsystem).toBe('audit')
-    expect(res[0].entry.enterprise).toBe(true)
-    expect(res[0].entry.troubleshooting_steps.length).toBeGreaterThan(0)
+    const shared = analyze('2024-05-01T10:00:00.000Z [ERROR] core: failed to audit request: path=secret/data/foo')
+    expect(shared.length).toBeGreaterThan(0)
+    expect(shared[0].entry.tier).toBe(2)
+    expect(shared[0].entry.subsystem).toBe('audit')
+    expect(shared[0].entry.enterprise).toBe(false)
+    expect(shared[0].entry.troubleshooting_steps.length).toBeGreaterThan(0)
+
+    const ent = analyze('2024-05-01T10:00:00.000Z [ERROR] audit: failed to parse audit exclusion config for device')
+    expect(ent[0].entry.tier).toBe(2)
+    expect(ent[0].entry.enterprise).toBe(true)
   })
 
   it('keeps Tier 1 curated playbooks ranked above Tier 2 when Tier 1 matches', () => {
