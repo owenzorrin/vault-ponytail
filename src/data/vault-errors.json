@@ -4959,7 +4959,7 @@
         },
         {
           "step": "Inspect Vault telemetry / operational metrics for WAL batch queue depth and write latency",
-          "command": "vault read sys/metrics?format=prometheus | grep -E 'wal|raft_commit|overload'"
+          "command": "vault read -format=raw sys/metrics format=prometheus | grep -E 'wal|raft_commit|overload'"
         },
         {
           "step": "Check active token/lease creation rate and identify misbehaving clients causing login or token storms",
