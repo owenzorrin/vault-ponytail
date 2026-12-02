@@ -32,6 +32,21 @@ describe('redactText', () => {
     expect(formatRedactionSummary(res.counts)).toContain('Vault token')
   })
 
+  it('scrubs JSON password fields and quoted secrets containing spaces without crossing lines', () => {
+    const sample = [
+      '{"password": "my secret pass with spaces"}',
+      'password="two words"',
+      'password=',
+      '2024-05-01T10:00:00Z [ERROR] core: next line intact',
+    ].join('\n')
+    const res = redactText(sample)
+    expect(res.text).toContain('{"password": "[REDACTED_SECRET]"}')
+    expect(res.text).toContain('password="[REDACTED_SECRET]"')
+    expect(res.text).toContain('password=\n2024-05-01T10:00:00Z [ERROR] core: next line intact')
+    expect(res.text).not.toContain('my secret pass')
+    expect(res.text).not.toContain('two words')
+  })
+
   it('scrubs PEM private keys across multiple lines', () => {
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----'
     const res = redactText(pem)
