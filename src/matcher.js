@@ -353,8 +353,14 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
     if (tier2Results.length > 0) combined = [...tier1Results, ...tier2Results]
   }
 
+  const rankBucket = (r) => {
+    if (!r.entry.tier && r.regexHits > 0) return 2
+    if (r.entry.tier === 2) return 1
+    return 0
+  }
+
   return combined
-    .sort((a, b) => b.score - a.score || b.regexHits - a.regexHits)
+    .sort((a, b) => rankBucket(b) - rankBucket(a) || b.score - a.score || b.regexHits - a.regexHits)
     .slice(0, limit)
     .map((r) => ({ ...r, confidence: Math.round(r.score * 100) }))
 }

@@ -315,6 +315,12 @@ describe('Tier 2 auto-indexed Vault log fallback', async () => {
     const res = analyze('[ERROR] core: login attempts exceeded, user is locked out: request_path=auth/userpass/login/alice')
     expect(res[0].entry.id).toBe('auth-user-locked-out')
     expect(res[0].entry.tier).toBeUndefined()
+
+    const mixed = analyze([
+      '[ERROR] core: failed to audit request: path=secret/data/foo',
+      'Error making API request. Code: 403. Errors: * permission denied',
+    ].join('\n'))
+    expect(mixed[0].entry.tier).toBeUndefined()
   })
 })
 
