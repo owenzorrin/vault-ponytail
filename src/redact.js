@@ -51,11 +51,12 @@ const RULES = [
   {
     key: 'secret_kv',
     label: 'secret field',
-    re: /(["']?\b(?:VAULT_TOKEN|client_token|secret_id|client_secret|password|passwd|api_key|access_key|private_key)\b["']?[ \t]*[:=][ \t]*)(?:("(?!\[REDACTED_)(?:\\.|[^"\\\r\n])+")|('(?!\[REDACTED_)(?:\\.|[^'\\\r\n])+')|(?!\[REDACTED_|["'])([^\s"',}\]]+))/gi,
-    replace: (_, prefix, dq, sq) => {
-      if (dq) return `${prefix}"[REDACTED_SECRET]"`
-      if (sq) return `${prefix}'[REDACTED_SECRET]'`
-      return `${prefix}[REDACTED_SECRET]`
+    re: /(["']?\b(?:VAULT_TOKEN|client_token|secret_id|client_secret|password|passwd|api_key|access_key|private_key)\b["']?[ \t]*[:=][ \t]*)(?:("(?!\[REDACTED_)(?:\\.|[^"\\\r\n])+("|$))|('(?!\[REDACTED_)(?:\\.|[^'\\\r\n])+('|$))|(?!\[REDACTED_|["']|(?:null|true|false)(?=[\s,}\]]|$))([^\s"',}]+))/gim,
+    replace: (_, prefix, dq, dqEnd, sq, sqEnd) => {
+      if (dq) return `${prefix}"[REDACTED_SECRET]${dqEnd}`
+      if (sq) return `${prefix}'[REDACTED_SECRET]${sqEnd}`
+      const isJsonKey = /^"[^"]+"\s*:\s*$/.test(prefix)
+      return isJsonKey ? `${prefix}"[REDACTED_SECRET]"` : `${prefix}[REDACTED_SECRET]`
     },
   },
   {

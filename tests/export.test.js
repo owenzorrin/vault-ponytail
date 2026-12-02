@@ -67,6 +67,22 @@ describe('redactText', () => {
     expect(res.counts.ip).toBe(1)
   })
 
+  it('handles brackets, truncated quotes, and JSON null/bool/number secret fields safely', () => {
+    const sample = [
+      'password=abc]def123',
+      'password="truncated-secret-without-closing-quote',
+      '{"password": null, "api_key": 987654, "client_secret": false}',
+    ].join('\n')
+    const res = redactText(sample)
+    expect(res.text).toContain('password=[REDACTED_SECRET]\n')
+    expect(res.text).toContain('password="[REDACTED_SECRET]\n')
+    expect(res.text).not.toContain('def123')
+    expect(res.text).not.toContain('truncated-secret')
+    expect(res.text).not.toContain('987654')
+    const jsonLine = res.text.split('\n')[2]
+    expect(JSON.parse(jsonLine)).toEqual({ password: null, api_key: '[REDACTED_SECRET]', client_secret: false })
+  })
+
   it('scrubs PEM private keys across multiple lines', () => {
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----'
     const res = redactText(pem)
