@@ -4930,6 +4930,1237 @@
         "repo": null,
         "note": "Vault Enterprise replication (gRPC over the cluster port)"
       }
+    },
+    {
+      "id": "wal-overloaded",
+      "title": "WAL write controller overloaded (HTTP 503)",
+      "subsystem": "storage",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "overloaded, try again later",
+        "failed to persist accessor index entry.*overloaded"
+      ],
+      "summary": "Vault Enterprise's Adaptive Overload Protection Write Controller rejected a write (HTTP 503) because the WAL batch persistence queue is saturated \u2014 commonly surfaced during token creation, AppRole logins, or lease bursts.",
+      "internal_causes": [
+        "Write burst (token creation, logins, lease writes) exceeds the WAL batch persistence rate.",
+        "High Raft replication or Merkle tree flush load slowing down WAL commits.",
+        "Default AOP write controller target queue length (5 batches) reached under sudden spike."
+      ],
+      "external_causes": [
+        "Slow storage backend disk IOPS / fsync latency (EBS burst credit exhaustion, shared SAN, slow NVMe).",
+        "External storage backend (Consul, DynamoDB, Postgres) throttling or high network RTT.",
+        "Client retry storm without exponential backoff amplifying write concurrency."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check Raft storage and disk I/O latency metrics (vault.wal.persistwals, vault.raft.commitTime, iostat)",
+          "command": "iostat -xz 1 5"
+        },
+        {
+          "step": "Inspect Vault telemetry / operational metrics for WAL batch queue depth and write latency",
+          "command": "vault read sys/metrics?format=prometheus | grep -E 'wal|raft_commit|overload'"
+        },
+        {
+          "step": "Check active token/lease creation rate and identify misbehaving clients causing login or token storms",
+          "command": "vault read sys/internal/counters/activity"
+        },
+        {
+          "step": "Verify Vault cluster health and leader status",
+          "command": "vault status && vault operator raft autopilot state"
+        },
+        {
+          "step": "Review client retry behavior (ensure exponential backoff + jitter on 503) and check VAULT_AOP_WRITE_CONTROLLER_* env vars if tuning is required",
+          "command": "systemctl show vault --property=Environment"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise storage & performance tuning",
+          "url": "https://developer.hashicorp.com/vault/docs/internals/architecture"
+        },
+        {
+          "title": "Telemetry & WAL metrics",
+          "url": "https://developer.hashicorp.com/vault/docs/configuration/telemetry"
+        },
+        {
+          "title": "Integrated storage (Raft) performance",
+          "url": "https://developer.hashicorp.com/vault/docs/configuration/storage/raft"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: failed to create token: error=\"failed to persist accessor index entry: overloaded, try again later\"",
+        "2024-05-01T10:00:00.000Z [ERROR] core: failed to persist accessor index entry: overloaded, try again later"
+      ]
+    },
+    {
+      "id": "wal-missing-entries",
+      "title": "WAL missing entries, overflow, or replay failure",
+      "subsystem": "storage",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "missing WAL entries, skipping to first available WAL",
+        "WAL index overflow",
+        "failed to replay (txn|put|delete) WAL",
+        "cannot (write|read) WAL entry while sealed",
+        "WALs must be deleted sequentially from the first"
+      ],
+      "summary": "Vault Enterprise's Write-Ahead Log (WAL) encountered missing entries, a replay error, or an index overflow. Replication secondaries or Merkle trees may require a reindex.",
+      "internal_causes": [
+        "WAL garbage collection pruned entries before a lagging secondary or Merkle sync could consume them.",
+        "Node sealed or crashed mid-transaction leaving incomplete WAL state.",
+        "WAL index exhausted on an extremely high-churn cluster."
+      ],
+      "external_causes": [
+        "Underlying storage backend returned corrupted, stale, or partially written WAL keys.",
+        "Out-of-band manual deletion or backup restore of storage keys broke WAL sequence continuity."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check replication and Merkle status on primary and secondaries",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "Check Vault server logs around the WAL error for preceding storage or seal events",
+          "command": "journalctl -u vault --since '-30 min' --no-pager | grep -iE 'wal|merkle|storage'"
+        },
+        {
+          "step": "If missing WAL entries prevent secondary catch-up, trigger a primary reindex during a maintenance window",
+          "command": "vault write -f sys/replication/reindex"
+        },
+        {
+          "step": "Verify underlying storage backend health and disk integrity",
+          "command": "vault operator raft autopilot state"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication"
+        },
+        {
+          "title": "Replication reindex API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/replication/replication-performance#reindex"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [WARN]  core.wal: missing WAL entries, skipping to first available WAL; a reindex may be needed",
+        "2024-05-01T10:00:00.000Z [ERROR] core.wal: failed to replay txn WAL: error=\"unexpected EOF\""
+      ]
+    },
+    {
+      "id": "replication-merkle-corrupted",
+      "title": "Replication Merkle tree corruption or root hash mismatch",
+      "subsystem": "replication",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "merkle tree corrupted",
+        "merkle composite tree corrupted due to root hash mismatch",
+        "detecting diverged page failed",
+        "failed to (decompress/decrypt|unmarshal) chunked checkpoint"
+      ],
+      "summary": "Vault Enterprise detected corruption or a root hash mismatch in the replication Merkle tree or its checkpoint, preventing clean state comparison between primary and secondaries.",
+      "internal_causes": [
+        "Unclean shutdown or crash while flushing dirty Merkle pages or chunked checkpoints.",
+        "In-memory Merkle index diverged from underlying storage state.",
+        "Corrupted checkpoint entry in storage."
+      ],
+      "external_causes": [
+        "Underlying storage backend returned corrupted bytes or experienced disk/filesystem corruption."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Inspect replication status and Merkle root hashes on primary and secondary",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "Check server logs for dirty page flush or checkpoint persistence errors",
+          "command": "journalctl -u vault --since '-1 hour' --no-pager | grep -iE 'merkle|checkpoint|dirty page'"
+        },
+        {
+          "step": "Run a replication reindex on the affected cluster to rebuild the Merkle tree from storage",
+          "command": "vault write -f sys/replication/reindex"
+        },
+        {
+          "step": "Check underlying storage health before re-enabling replication traffic",
+          "command": "vault status"
+        }
+      ],
+      "references": [
+        {
+          "title": "Monitoring Vault replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication/monitoring"
+        },
+        {
+          "title": "Vault Enterprise replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] replication.merkle: merkle composite tree corrupted due to root hash mismatch",
+        "2024-05-01T10:00:00.000Z [ERROR] replication.merkle: merkle tree corrupted"
+      ]
+    },
+    {
+      "id": "replication-irreconcilable",
+      "title": "Replication secondary cannot reconcile state with primary",
+      "subsystem": "replication",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "secondary cannot reconcile state after \\d+ tries",
+        "state is still irreconcilable after reindex",
+        "secondary unable to correct state after max attempts, issuing re-index",
+        "merkle diff failed"
+      ],
+      "summary": "A Performance or DR secondary repeatedly failed to reconcile its Merkle tree with the primary, even after automatic reindex attempts.",
+      "internal_causes": [
+        "Primary Merkle index is out of sync with primary storage (requires primary reindex).",
+        "High write churn on primary outpaces secondary Merkle sync convergence.",
+        "Filtered path configuration changed without a clean secondary sync."
+      ],
+      "external_causes": [
+        "High latency, packet loss, or frequent gRPC disconnects between primary and secondary.",
+        "Slow storage backend on the secondary preventing timely key writes during sync."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check replication state, merkle_root, and last_wal on both primary and secondary",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "Check network latency and gRPC stability on cluster port (8201) between primary and secondary",
+          "command": "nc -zv <primary-cluster-host> 8201"
+        },
+        {
+          "step": "If secondary reindex did not resolve divergence, run a reindex on the primary cluster",
+          "command": "vault write -f sys/replication/reindex"
+        },
+        {
+          "step": "Check secondary disk I/O and memory pressure during Merkle sync",
+          "command": "iostat -xz 1 5"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication"
+        },
+        {
+          "title": "Monitoring Vault replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication/monitoring"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] replication.fsm: state is still irreconcilable after reindex, try reindexing primary cluster",
+        "2024-05-01T10:00:00.000Z [ERROR] replication.fsm: secondary cannot reconcile state after 10 tries"
+      ]
+    },
+    {
+      "id": "replication-wal-stream",
+      "title": "Replication WAL stream or key invalidation failure",
+      "subsystem": "replication",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "error in WAL stream, stopping performance standby",
+        "error in WAL stream",
+        "failed to invalidate key, suspending replication",
+        "no matching WAL found"
+      ],
+      "summary": "The WAL replication stream between primary/active and a secondary or performance standby broke, or key invalidation failed and suspended replication.",
+      "internal_causes": [
+        "Active node stepped down, sealed, or rotated cluster TLS keys mid-stream.",
+        "Secondary fell behind the primary's retained WAL window (`no matching WAL found`), triggering a Merkle sync.",
+        "Local cache invalidation failed on a replicated key."
+      ],
+      "external_causes": [
+        "Network blip, firewall idle timeout, or L4 load balancer dropping long-lived gRPC cluster streams (port 8201).",
+        "TLS certificate mismatch or expiry on cluster communication."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check replication status and connection state on primary and secondary",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "Check whether the active node recently stepped down or restarted",
+          "command": "vault status && vault operator raft autopilot state"
+        },
+        {
+          "step": "Verify firewalls / load balancers between cluster ports (8201) do not terminate idle HTTP/2 gRPC streams",
+          "command": "nc -zv <primary-cluster-host> 8201"
+        },
+        {
+          "step": "Inspect server logs for gRPC transport or TLS errors immediately preceding the WAL stream drop",
+          "command": "journalctl -u vault --since '-30 min' --no-pager | grep -iE 'wal stream|grpc|invalidate'"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication"
+        },
+        {
+          "title": "Performance standby nodes",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/performance-standby"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] replication.fsm: error in WAL stream, stopping performance standby: error=\"rpc error: code = Unavailable\"",
+        "2024-05-01T10:00:00.000Z [ERROR] replication.fsm: failed to invalidate key, suspending replication"
+      ]
+    },
+    {
+      "id": "replication-mount-filtered",
+      "title": "Performance replication mount filtered or unavailable on secondary",
+      "subsystem": "replication",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "secondary requested a mount that was filtered",
+        "mount is not available at secondary",
+        "unable to load filtered paths",
+        "cannot create a path filter with a mount path that does not already exist"
+      ],
+      "summary": "A request on a Performance Replication secondary targeted a secrets or auth mount excluded by the secondary's path filter.",
+      "internal_causes": [
+        "Performance replication path filter (allowlist or denylist) excludes the requested mount on this secondary.",
+        "Mount was recently created on the primary and not yet added to the secondary's allowlist.",
+        "Secondary path filter references a mount path that does not exist on the primary."
+      ],
+      "external_causes": [
+        "Client routed a request for a primary-only mount to a filtered secondary region."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Inspect the path filter configured for this secondary on the primary cluster",
+          "command": "vault read sys/replication/performance/primary/paths-filter/<secondary-id>"
+        },
+        {
+          "step": "List mounts on primary vs secondary to confirm which mounts are replicated",
+          "command": "vault secrets list && vault auth list"
+        },
+        {
+          "step": "Update the path filter on the primary if the mount should be replicated, or route the client to a cluster that hosts the mount",
+          "command": "vault read sys/replication/performance/status"
+        }
+      ],
+      "references": [
+        {
+          "title": "Paths filter for Performance Replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication#paths-filter"
+        },
+        {
+          "title": "Performance Replication paths-filter API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/replication/replication-performance#paths-filter"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [WARN]  core.replication: secondary requested a mount that was filtered: mount=secret/",
+        "2024-05-01T10:00:00.000Z [ERROR] core: mount is not available at secondary"
+      ]
+    },
+    {
+      "id": "replication-primary-audit-failed",
+      "title": "Primary failed to audit forwarded request from secondary",
+      "subsystem": "replication",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "primary failed to audit forwarded request",
+        "primary failed to audit response to forwarded request",
+        "failed to audit (request|response) from secondary"
+      ],
+      "summary": "A write request forwarded from a Performance Secondary was rejected because the Performance Primary could not write to any enabled audit device.",
+      "internal_causes": [
+        "All audit devices on the Performance Primary are failing or misconfigured."
+      ],
+      "external_causes": [
+        "Disk full, permission denied, or unreachable syslog/socket destination on the Performance Primary host."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check enabled audit devices on the Performance Primary cluster",
+          "command": "vault audit list -detailed"
+        },
+        {
+          "step": "Check disk space and permissions for file audit logs on the primary active node",
+          "command": "df -h /var/log/vault"
+        },
+        {
+          "step": "Inspect primary server logs for the underlying audit device write error",
+          "command": "journalctl -u vault --since '-15 min' --no-pager | grep -i audit"
+        }
+      ],
+      "references": [
+        {
+          "title": "Audit devices",
+          "url": "https://developer.hashicorp.com/vault/docs/audit"
+        },
+        {
+          "title": "Vault Enterprise replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core.replication: primary failed to audit forwarded request: error=\"no audit device succeeded\"",
+        "2024-05-01T10:00:00.000Z [ERROR] core.replication: failed to audit response from secondary"
+      ]
+    },
+    {
+      "id": "replication-rpc-auth-unknown",
+      "title": "Replication RPC auth rejected (unknown or duplicate secondary)",
+      "subsystem": "replication",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "got rpc auth request for unknown replicated cluster",
+        "unknown server name provided by client during rpc auth",
+        "duplicate server name provided by client during rpc auth",
+        "got second rpc auth request for replicated cluster",
+        "unexpected secondary mode from token"
+      ],
+      "summary": "The replication primary rejected a secondary's RPC authentication because the secondary ID is unknown/revoked, duplicated by another cluster, or activated with the wrong token type (DR vs Performance).",
+      "internal_causes": [
+        "Secondary was revoked on the primary or activated with a stale secondary activation token.",
+        "Two secondaries are attempting to connect using the same secondary ID.",
+        "A DR secondary token was used to enable Performance Replication (or vice versa)."
+      ],
+      "external_causes": [
+        "Automation or Terraform replayed an old secondary activation token after a cluster rebuild."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "List known secondaries on the primary cluster and verify the secondary ID",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "Confirm no two clusters share the same secondary ID or cloned storage directory",
+          "command": "vault read sys/replication/performance/status && vault read sys/replication/dr/status"
+        },
+        {
+          "step": "Generate a fresh secondary-token on the primary (matching DR vs Performance mode) and update/re-enable the secondary",
+          "command": "vault write sys/replication/performance/primary/secondary-token id=<secondary-id>"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication"
+        },
+        {
+          "title": "Replication API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/replication"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] replication: got rpc auth request for unknown replicated cluster: server_name=secondary-us-west",
+        "2024-05-01T10:00:00.000Z [ERROR] replication: duplicate server name provided by client during rpc auth"
+      ]
+    },
+    {
+      "id": "replication-dr-secondary-connect",
+      "title": "DR secondary replication mode or operation token error",
+      "subsystem": "replication",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "attempt to connect to replication primary when in dr secondary mode",
+        "attempt to connect to replication when not primary",
+        "invalid dr operation token"
+      ],
+      "summary": "A replication operation failed due to an invalid DR operation token or a cluster role mismatch (e.g. a node trying to connect to a cluster that is a DR secondary or not currently a primary).",
+      "internal_causes": [
+        "DR operation token expired, was revoked, or was generated on a different cluster.",
+        "Secondary's `primary_cluster_addr` still points at an old primary that was demoted to DR secondary.",
+        "In-flight replication connection attempted during a primary/secondary failover transition."
+      ],
+      "external_causes": [
+        "DNS or load balancer still routes replication cluster traffic to a demoted primary."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check DR and Performance replication mode on both clusters",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "On a DR secondary, generate a fresh DR operation token via recovery keys if performing promote/update-primary",
+          "command": "vault operator generate-root -dr-token -init"
+        },
+        {
+          "step": "Verify primary_cluster_addr points to the current active primary's cluster address",
+          "command": "vault read sys/replication/dr/status"
+        }
+      ],
+      "references": [
+        {
+          "title": "Disaster Recovery replication",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/replication#disaster-recovery-dr-replication"
+        },
+        {
+          "title": "DR operation tokens",
+          "url": "https://developer.hashicorp.com/vault/docs/concepts/tokens#dr-operation-tokens"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] replication: invalid dr operation token: token not found",
+        "2024-05-01T10:00:00.000Z [WARN]  replication: attempt to connect to replication primary when in dr secondary mode"
+      ]
+    },
+    {
+      "id": "ha-perf-standby-setup",
+      "title": "Performance standby setup or sync failure",
+      "subsystem": "ha",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "performance standby post-unseal setup failed",
+        "performance standby encountered error, applying backoff",
+        "failed to elect as performance standby",
+        "retrieving root hash from active node failed",
+        "error parsing performance standby connection information"
+      ],
+      "summary": "A Vault Enterprise Performance Standby node failed to initialize, retrieve the active node's Merkle root hash, or maintain its replication session with the active node.",
+      "internal_causes": [
+        "Active node is sealed, stepping down, or under heavy load and could not serve the root hash.",
+        "License on the standby does not include Performance Standby or mismatches the active node.",
+        "Performance standby disabled or misconfigured `cluster_addr`."
+      ],
+      "external_causes": [
+        "Network/firewall blocking port 8201 between standby and active node.",
+        "Transient network partition or TLS handshake failure on the cluster listener."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check node status and HA / performance standby state (HTTP 473 = healthy perf standby)",
+          "command": "vault status && curl -s $VAULT_ADDR/v1/sys/health | jq"
+        },
+        {
+          "step": "Verify cluster port (8201) connectivity between standby and active node",
+          "command": "nc -zv <active-cluster-host> 8201"
+        },
+        {
+          "step": "Verify the Enterprise license includes performance_standby and matches across all nodes",
+          "command": "vault read sys/license/status"
+        },
+        {
+          "step": "Inspect standby logs for the underlying RPC or WAL error before the backoff",
+          "command": "journalctl -u vault --since '-15 min' --no-pager | grep -iE 'performance standby|root hash|forwarding'"
+        }
+      ],
+      "references": [
+        {
+          "title": "Performance standby nodes",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/performance-standby"
+        },
+        {
+          "title": "High availability mode",
+          "url": "https://developer.hashicorp.com/vault/docs/concepts/ha"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: performance standby encountered error, applying backoff: error=\"retrieving root hash from active node failed\"",
+        "2024-05-01T10:00:00.000Z [ERROR] core: performance standby post-unseal setup failed"
+      ]
+    },
+    {
+      "id": "ha-perf-standby-write-forward",
+      "title": "Write-forwarding refused on non-active node",
+      "subsystem": "ha",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "refusing to write to write-forwarded storage when not the active node",
+        "forwarded writer lacked replication client"
+      ],
+      "summary": "A Vault Enterprise node attempted a write-forwarded storage operation while not the active node or without an initialized replication client.",
+      "internal_causes": [
+        "Leadership changed mid-request while a write was being forwarded to the primary.",
+        "Performance standby or secondary lost its replication RPC client during a state transition."
+      ],
+      "external_causes": [
+        "Load balancer sent a write directly to a node during failover without retrying on the new leader."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check which node is currently active and whether HA/replication is stable",
+          "command": "vault status && vault read sys/leader"
+        },
+        {
+          "step": "Check replication connection status on performance secondaries",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "Inspect server logs around the timestamp for leadership step-downs or replication disconnects",
+          "command": "journalctl -u vault --since '-15 min' --no-pager | grep -iE 'step-down|active|replication'"
+        }
+      ],
+      "references": [
+        {
+          "title": "Performance standby nodes",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/performance-standby"
+        },
+        {
+          "title": "High availability mode",
+          "url": "https://developer.hashicorp.com/vault/docs/concepts/ha"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: refusing to write to write-forwarded storage when not the active node",
+        "2024-05-01T10:00:00.000Z [ERROR] core: forwarded writer lacked replication client"
+      ]
+    },
+    {
+      "id": "enterprise-license-error",
+      "title": "Vault Enterprise license missing, expired, feature-gated, or mismatched",
+      "subsystem": "enterprise",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "this license does not include ",
+        "local autoloaded license differs from that used by active node",
+        "autoloaded license periodic compare check failed",
+        "licensing error",
+        "error getting new vault license for update"
+      ],
+      "summary": "Vault Enterprise encountered a licensing error: the license is missing, expired, does not include the requested Enterprise feature, or differs between standby and active nodes.",
+      "internal_causes": [
+        "Requested feature (e.g. HSM, Performance Replication, Namespaces, Sentinel, KMIP) is not entitled in the loaded license.",
+        "Standby node has a different autoloaded license file (`license_path` / `VAULT_LICENSE_PATH`) than the active node."
+      ],
+      "external_causes": [
+        "Enterprise license expired or was not renewed/deployed to all cluster nodes.",
+        "License file on disk is unreadable, corrupted, or missing permissions."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Inspect current license status, expiration time, and entitled features",
+          "command": "vault read sys/license/status"
+        },
+        {
+          "step": "Compare license_path / VAULT_LICENSE_PATH and file checksums across every node in the cluster",
+          "command": "sha256sum /etc/vault.d/vault.hclic"
+        },
+        {
+          "step": "Check Vault logs for specific licensing warnings or expiration timestamps",
+          "command": "journalctl -u vault --since '-1 hour' --no-pager | grep -i licens"
+        },
+        {
+          "step": "Deploy the updated license file to all nodes and reload Vault (SIGHUP) so autoload picks it up consistently",
+          "command": "sudo kill -HUP $(pidof vault)"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise license autoloading",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/license/autoloading"
+        },
+        {
+          "title": "License API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/license"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: licensing error: error=\"this license does not include Performance Replication\"",
+        "2024-05-01T10:00:00.000Z [WARN]  core: local autoloaded license differs from that used by active node"
+      ]
+    },
+    {
+      "id": "enterprise-namespace-locked",
+      "title": "Namespace API access is locked",
+      "subsystem": "enterprise",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "API access to this namespace has been locked by an administrator",
+        "must be unlocked to gain access",
+        "no unlock key stored for namespace",
+        "error checking namespace api lock"
+      ],
+      "summary": "Requests to this Vault Enterprise namespace (or a child namespace under it) are blocked because an administrator locked API access for the namespace.",
+      "internal_causes": [
+        "An operator explicitly locked the namespace (or a parent namespace) via `sys/namespaces/api-lock/lock`.",
+        "Unlock attempted without the unlock key or on a namespace that was locked at a parent path."
+      ],
+      "external_causes": [
+        "Incident response automation locked the namespace during a suspected compromise."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check lock status for the namespace and its parent namespaces",
+          "command": "vault read sys/namespaces/api-lock/lock-status/<namespace-path>"
+        },
+        {
+          "step": "Confirm with security/ops whether the lock was intentional before unlocking",
+          "command": "vault namespace list"
+        },
+        {
+          "step": "Unlock the namespace using the unlock key returned when it was locked (or force unlock from a parent/root namespace if permitted)",
+          "command": "vault write sys/namespaces/api-lock/unlock/<namespace-path> unlock_key=<key>"
+        }
+      ],
+      "references": [
+        {
+          "title": "Namespace API lock",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/namespaces#namespace-api-lock"
+        },
+        {
+          "title": "Namespaces API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/namespaces"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [WARN]  core: API access to this namespace has been locked by an administrator - \"team-a/\" must be unlocked to gain access.",
+        "2024-05-01T10:00:00.000Z [ERROR] core: no unlock key stored for namespace path \"team-a/\""
+      ]
+    },
+    {
+      "id": "enterprise-namespace-deletion",
+      "title": "Namespace deletion aborted or failed mid-cleanup",
+      "subsystem": "enterprise",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "aborting namespace deletion",
+        "failed to unsync secrets during namespace deletion",
+        "error clearing view during namespace deletion",
+        "encountered error (listing|deleting) polic.* during namespace deletion"
+      ],
+      "summary": "Asynchronous deletion of a Vault Enterprise namespace aborted during mount unmount, lease revocation, secrets unsync, or storage cleanup.",
+      "internal_causes": [
+        "Active leases or mounts in the namespace could not be revoked/unmounted cleanly.",
+        "Active node stepped down or sealed while namespace deletion was in progress."
+      ],
+      "external_causes": [
+        "External secrets engine target (database, cloud IAM) or Secrets Sync destination unreachable during lease revocation / unsync.",
+        "Storage backend errors while clearing namespace keys."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check namespace status (tainted namespaces remain in a tainted state until cleanup completes)",
+          "command": "vault namespace list -detailed"
+        },
+        {
+          "step": "Inspect Vault logs for the exact mount, lease, or external destination that failed during deletion",
+          "command": "journalctl -u vault --since '-30 min' --no-pager | grep -i 'namespace deletion'"
+        },
+        {
+          "step": "Resolve the blocking external dependency or manually disable/revoke stuck mounts, then retry namespace deletion",
+          "command": "vault namespace delete <namespace-path>"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise namespaces",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/namespaces"
+        },
+        {
+          "title": "Namespaces API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/namespaces"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: aborting namespace deletion during secrets unmount: namespace=team-a/",
+        "2024-05-01T10:00:00.000Z [ERROR] core: failed to unsync secrets during namespace deletion"
+      ]
+    },
+    {
+      "id": "enterprise-secrets-sync",
+      "title": "Secrets Sync job or destination purge failed",
+      "subsystem": "enterprise",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "failed to execute secret sync job",
+        "failed to execute purge job",
+        "failed to unsync secret",
+        "could not verify if secret referenced in event is associated to external stores"
+      ],
+      "summary": "Vault Enterprise Secrets Sync failed to push, reconcile, or unsync a KV secret with an external destination (AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, GitHub, etc.).",
+      "internal_causes": [
+        "Destination credentials or role configuration in `sys/sync/destinations/...` are invalid or expired.",
+        "Source KV secret or namespace was deleted or renamed while associations remained."
+      ],
+      "external_causes": [
+        "External secret manager API returned permission denied, rate limit, or network timeout.",
+        "Destination IAM policy lacks create/update/delete secret permissions."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "List sync associations and inspect the failed sync status and error details",
+          "command": "vault list sys/sync/associations"
+        },
+        {
+          "step": "Inspect the destination configuration and credentials",
+          "command": "vault read sys/sync/destinations/<type>/<name>"
+        },
+        {
+          "step": "Check Vault logs for the external provider's HTTP/IAM error message",
+          "command": "journalctl -u vault --since '-30 min' --no-pager | grep -iE 'sync|destination'"
+        },
+        {
+          "step": "Verify network connectivity and IAM permissions from the Vault active node to the external secret manager",
+          "command": "vault status"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Secrets Sync",
+          "url": "https://developer.hashicorp.com/vault/docs/sync"
+        },
+        {
+          "title": "Secrets Sync API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/sync"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] secrets-sync: failed to execute secret sync job: destination=aws-sm-prod error=\"AccessDeniedException\"",
+        "2024-05-01T10:00:00.000Z [ERROR] secrets-sync: failed to execute purge job"
+      ]
+    },
+    {
+      "id": "seal-wrap-unavailable",
+      "title": "Seal Wrap unwrap unavailable or seal re-wrap in progress",
+      "subsystem": "seal",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "ability to un-sealwrap is not available locally",
+        "cannot make seal config changes while seal re-wrap is in progress",
+        "failed to rewrap path",
+        "sealWrapMigration only supports single-seal encryption"
+      ],
+      "summary": "Vault Enterprise Seal Wrap could not unwrap a CSP-protected entry or blocked a seal configuration change because a seal re-wrap is still in progress.",
+      "internal_causes": [
+        "Seal configuration was modified before an active seal re-wrap finished.",
+        "Attempted to read a seal-wrapped entry on a node/seal configuration that lacks the wrapping key."
+      ],
+      "external_causes": [
+        "HSM / KMS key used for Seal Wrap is unavailable, rotated without re-wrap, or unreachable."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check seal status and seal re-wrap progress",
+          "command": "vault read sys/sealwrap/rewrap && vault status"
+        },
+        {
+          "step": "If a seal config change was blocked, revert the config change until re-wrap finishes",
+          "command": "cat /etc/vault.d/vault.hcl"
+        },
+        {
+          "step": "Verify HSM/KMS connectivity and permissions for the wrapping key",
+          "command": "curl -s $VAULT_ADDR/v1/sys/seal-status | jq"
+        }
+      ],
+      "references": [
+        {
+          "title": "Seal Wrap (FIPS 140-2)",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/sealwrap"
+        },
+        {
+          "title": "Seal Wrap rewrap API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/sealwrap"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: cannot make seal config changes while seal re-wrap is in progress, please revert any seal configuration changes",
+        "2024-05-01T10:00:00.000Z [ERROR] core.sealwrap: ability to un-sealwrap is not available locally"
+      ]
+    },
+    {
+      "id": "seal-multi-generation",
+      "title": "Enterprise Multi-Seal health or seal generation config error",
+      "subsystem": "seal",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "seal health check failed: unhealthy seals",
+        "seal generation must be incremented by 1",
+        "existing seal generation is the same, but the configured seals are different",
+        "must have at least one seal in common with the old generation"
+      ],
+      "summary": "Vault Enterprise Multi-Seal (HA KMS/HSM seals) reported an unhealthy seal or rejected an invalid seal generation transition in the server configuration.",
+      "internal_causes": [
+        "Seal stanza changed without incrementing `generation` by exactly 1.",
+        "New seal generation does not share at least one seal in common with the previous generation.",
+        "More than one seal was added or removed in a single generation step."
+      ],
+      "external_causes": [
+        "One of the configured KMS/HSM providers failed its periodic health check (network, IAM, HSM slot offline)."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check seal status to see which seal(s) are unhealthy and the current generation",
+          "command": "vault status && curl -s $VAULT_ADDR/v1/sys/seal-status | jq"
+        },
+        {
+          "step": "Review all seal stanzas in vault.hcl and verify generation numbering and overlap",
+          "command": "grep -n -A12 'seal ' /etc/vault.d/vault.hcl"
+        },
+        {
+          "step": "Test external connectivity and credentials to the unhealthy KMS/HSM provider",
+          "command": "journalctl -u vault --since '-30 min' --no-pager | grep -i seal"
+        }
+      ],
+      "references": [
+        {
+          "title": "Seal/Unseal concepts",
+          "url": "https://developer.hashicorp.com/vault/docs/concepts/seal"
+        },
+        {
+          "title": "High availability seals",
+          "url": "https://developer.hashicorp.com/vault/docs/configuration/seal"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core.seal: seal health check failed: unhealthy seals: awskms-us-east-1",
+        "2024-05-01T10:00:00.000Z [ERROR] core.seal: seal generation must be incremented by 1"
+      ]
+    },
+    {
+      "id": "seal-managed-key",
+      "title": "Enterprise Managed Keys configuration or KMS/HSM error",
+      "subsystem": "seal",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "managed key references unknown KMS library",
+        "managed key references KMS library of type",
+        "KMSKey must be either an ARN",
+        "either a token label or slot must be provided",
+        "both a token label and a slot cannot be provided"
+      ],
+      "summary": "Vault Enterprise Managed Keys (used by PKI/Transit with external KMS or PKCS#11 HSM keys) failed validation or could not locate the configured `kms_library` / external key.",
+      "internal_causes": [
+        "Managed key references a `kms_library` name not declared in `vault.hcl`.",
+        "Invalid key identifier format (AWS ARN/alias, PKCS#11 slot vs token_label conflict, unsupported RSA/EC curve)."
+      ],
+      "external_causes": [
+        "PKCS#11 shared library missing or HSM token/slot inaccessible on the Vault host.",
+        "External KMS key does not exist or IAM/credentials lack permission."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "List configured managed keys and inspect the failing key's configuration",
+          "command": "vault list sys/managed-keys/pkcs11 && vault list sys/managed-keys/awskms"
+        },
+        {
+          "step": "Verify kms_library stanzas in vault.hcl match the managed key's library name",
+          "command": "grep -n -A8 'kms_library' /etc/vault.d/vault.hcl"
+        },
+        {
+          "step": "Test the managed key using the sys/managed-keys test endpoint",
+          "command": "vault write -f sys/managed-keys/<type>/<name>/test/sign"
+        }
+      ],
+      "references": [
+        {
+          "title": "Vault Enterprise Managed Keys",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/managed-keys"
+        },
+        {
+          "title": "Managed Keys API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/managed-keys"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] managed-keys: managed key references unknown KMS library named 'hsm1'",
+        "2024-05-01T10:00:00.000Z [ERROR] managed-keys: KMSKey must be either an ARN, a valid AWS KMS key ID or an AWS alias prefixed with 'alias/'"
+      ]
+    },
+    {
+      "id": "auth-sentinel-denied",
+      "title": "Sentinel policy (RGP / EGP) denied request",
+      "subsystem": "auth",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "(rgp|egp) (standard|mfa|control group) policy \".*\" evaluation resulted in denial",
+        "evaluation resulted in denial"
+      ],
+      "summary": "A Vault Enterprise Sentinel Role Governing Policy (RGP) or Endpoint Governing Policy (EGP) evaluated to false and denied the request.",
+      "internal_causes": [
+        "Request failed a Sentinel rule (e.g. time-of-day window, CIDR check, identity metadata, or required parameters).",
+        "Soft-mandatory policy failed and the client did not pass `X-Vault-Policy-Override: true` (or lacks override permission).",
+        "Hard-mandatory policy failed (cannot be overridden)."
+      ],
+      "external_causes": [
+        "Client request originated from a disallowed IP/CIDR or outside permitted business hours."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Inspect the named RGP or EGP policy definition and its enforcement_level",
+          "command": "vault read sys/policies/egp/<policy-name> || vault read sys/policies/rgp/<policy-name>"
+        },
+        {
+          "step": "Check the token's policies, entity metadata, and namespace",
+          "command": "vault token lookup"
+        },
+        {
+          "step": "If the policy is soft-mandatory and the caller is authorized to override, retry with -policy-override",
+          "command": "vault read -policy-override <path>"
+        }
+      ],
+      "references": [
+        {
+          "title": "Sentinel policies in Vault",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/sentinel"
+        },
+        {
+          "title": "Sentinel RGP & EGP API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/policies-egp"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [WARN]  core: egp standard policy \"cidr-check\" evaluation resulted in denial.",
+        "2024-05-01T10:00:00.000Z [WARN]  core: rgp standard policy \"business-hours\" evaluation resulted in denial."
+      ]
+    },
+    {
+      "id": "auth-control-group",
+      "title": "Control Group authorization required or misconfigured",
+      "subsystem": "auth",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "control group needs further authorization",
+        "control group: no control group info found for the token",
+        "control group feature not enabled",
+        "control group ttl .* cannot exceed max ttl"
+      ],
+      "summary": "A request protected by a Vault Enterprise Control Group requires additional authorizer approvals, or the control group configuration/feature entitlement is invalid.",
+      "internal_causes": [
+        "Required number of authorizers from the configured Identity groups have not yet approved the control group accessor.",
+        "Control group request token expired or was already unwrapped.",
+        "Enterprise license does not include Control Groups."
+      ],
+      "external_causes": [
+        "Authorizer has not yet completed the approval workflow."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check the authorization status of the control group request using its accessor",
+          "command": "vault write sys/control-group/request accessor=<accessor>"
+        },
+        {
+          "step": "Have an authorized member of the approving Identity group authorize the request",
+          "command": "vault write sys/control-group/authorize accessor=<accessor>"
+        },
+        {
+          "step": "Verify the control group configuration and license entitlement",
+          "command": "vault read sys/config/control-group && vault read sys/license/status"
+        }
+      ],
+      "references": [
+        {
+          "title": "Control Groups",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/control-groups"
+        },
+        {
+          "title": "Control Group API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/control-group"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [WARN]  core: control group needs further authorization",
+        "2024-05-01T10:00:00.000Z [ERROR] core: control group: no control group info found for the token"
+      ]
+    },
+    {
+      "id": "auth-mfa-enforcement",
+      "title": "MFA enforcement or primary forwarding failure",
+      "subsystem": "auth",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "failed to forward pending login MFA secret to the primary cluster",
+        "cannot forward pending login MFA secret to the primary cluster",
+        "mfa feature not enabled"
+      ],
+      "summary": "Vault MFA login enforcement failed because the MFA feature is not enabled or a Performance Secondary could not forward the pending MFA secret to the primary cluster.",
+      "internal_causes": [
+        "Performance Secondary replication RPC client is disconnected or not configured.",
+        "Enterprise MFA feature not entitled on the active license (for legacy/Enterprise MFA methods)."
+      ],
+      "external_causes": [
+        "External MFA provider (Okta, Duo, PingID) unreachable or rejected the verification.",
+        "Network disruption between Performance Secondary and Primary."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check replication status between secondary and primary if forwarding failed",
+          "command": "vault read sys/replication/status"
+        },
+        {
+          "step": "List configured login MFA methods and enforcement rules",
+          "command": "vault list identity/mfa/method && vault list identity/mfa/login-enforcement"
+        },
+        {
+          "step": "Verify Vault license entitlements if `mfa feature not enabled` is reported",
+          "command": "vault read sys/license/status"
+        }
+      ],
+      "references": [
+        {
+          "title": "Multi-factor authentication (MFA)",
+          "url": "https://developer.hashicorp.com/vault/docs/concepts/mfa"
+        },
+        {
+          "title": "Login MFA API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/secret/identity/mfa"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: failed to forward pending login MFA secret to the primary cluster for persisting",
+        "2024-05-01T10:00:00.000Z [ERROR] core: mfa feature not enabled"
+      ]
+    },
+    {
+      "id": "raft-loaded-snapshot",
+      "title": "Enterprise Raft loaded snapshot recovery error",
+      "subsystem": "raft",
+      "enterprise": true,
+      "location": "both",
+      "patterns": [
+        "loaded snapshots only work with mlock disabled",
+        "a snapshot is already loaded",
+        "failed to open FSM from snapshot on disk",
+        "snapshot must be unloaded and reloaded to be used"
+      ],
+      "summary": "Vault Enterprise Raft Snapshot Recovery (loading a Raft snapshot for read-only inspection/recovery) failed due to mlock being enabled, a conflicting loaded snapshot, or an unreadable snapshot file.",
+      "internal_causes": [
+        "`disable_mlock` is not set to `true` in `vault.hcl` (required for loaded snapshots).",
+        "Another snapshot is already loaded (unload it before loading a new one).",
+        "Loaded snapshot expired or was invalidated and must be unloaded and reloaded."
+      ],
+      "external_causes": [
+        "Snapshot file on disk or object storage is truncated, corrupted, or unreadable.",
+        "Insufficient disk space in the Vault data/temp directory to unpack the snapshot FSM."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check whether disable_mlock = true is configured in vault.hcl",
+          "command": "grep -i disable_mlock /etc/vault.d/vault.hcl"
+        },
+        {
+          "step": "List currently loaded snapshots and unload any stale snapshot before loading a new one",
+          "command": "vault list sys/storage/raft/snapshot-auto/loaded || vault read sys/storage/raft/snapshot-load"
+        },
+        {
+          "step": "Verify snapshot archive integrity and free disk space on the Vault host",
+          "command": "df -h && ls -lh <snapshot-file>"
+        }
+      ],
+      "references": [
+        {
+          "title": "Raft automated snapshots & recovery",
+          "url": "https://developer.hashicorp.com/vault/docs/enterprise/automated-integrated-storage-snapshots"
+        },
+        {
+          "title": "Raft Storage API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/storage/raft"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core.snapshots: loaded snapshots only work with mlock disabled",
+        "2024-05-01T10:00:00.000Z [ERROR] core.snapshots: failed to open FSM from snapshot on disk"
+      ]
+    },
+    {
+      "id": "token-entity-disabled",
+      "title": "Token or delegation actor Identity entity is disabled",
+      "subsystem": "token",
+      "enterprise": true,
+      "location": "internal",
+      "patterns": [
+        "permission denied as the entity on the token subject is disabled",
+        "permission denied as the actor entity on delegation token is disabled",
+        "actor entity is disabled"
+      ],
+      "summary": "Vault rejected the request because the Identity Entity associated with the token (or the actor entity on an Enterprise delegation/JWT token) is disabled.",
+      "internal_causes": [
+        "The token's Identity Entity has `disabled=true`.",
+        "On an Enterprise delegation token, the delegating actor entity was disabled."
+      ],
+      "external_causes": [
+        "SCIM / IdP provisioning or offboarding automation disabled the user's Identity Entity."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Look up the token to get its entity_id",
+          "command": "vault token lookup"
+        },
+        {
+          "step": "Inspect the Identity Entity and check its disabled flag",
+          "command": "vault read identity/entity/id/<entity-id>"
+        },
+        {
+          "step": "Re-enable the entity if appropriate (after verifying with IAM/offboarding)",
+          "command": "vault write identity/entity/id/<entity-id> disabled=false"
+        }
+      ],
+      "references": [
+        {
+          "title": "Identity secrets engine",
+          "url": "https://developer.hashicorp.com/vault/docs/secrets/identity"
+        },
+        {
+          "title": "Identity Entity API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/secret/identity/entity"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [WARN]  core: permission denied as the entity on the token subject is disabled",
+        "2024-05-01T10:00:00.000Z [WARN]  core: permission denied as the actor entity on delegation token is disabled"
+      ]
+    },
+    {
+      "id": "token-wrapping-invalid",
+      "title": "Response-wrapping token is invalid, expired, or already unwrapped",
+      "subsystem": "token",
+      "location": "both",
+      "patterns": [
+        "wrapping token is not valid or does not exist"
+      ],
+      "summary": "A `sys/wrapping/unwrap` or `sys/wrapping/lookup` call failed because the single-use wrapping token expired, was already unwrapped (possibly by an unauthorized party), or never existed.",
+      "internal_causes": [
+        "Wrapping token TTL elapsed before the consumer unwrapped it.",
+        "Consumer or middleware already unwrapped the single-use token (e.g. duplicate retry)."
+      ],
+      "external_causes": [
+        "Possible token interception: another actor unwrapped the token before the intended recipient \u2014 check audit logs immediately.",
+        "Client sent the wrong token or targeted the wrong Vault cluster/namespace."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Search the Vault audit log for prior `sys/wrapping/unwrap` calls using the wrapping token's accessor",
+          "command": "jq -c 'select(.request.path==\"sys/wrapping/unwrap\") | {time, remote: .request.remote_address, accessor: .auth.accessor, error}' /var/log/vault/audit.log | tail -20"
+        },
+        {
+          "step": "Confirm the client is targeting the same Vault cluster and namespace where the wrapping token was created",
+          "command": "vault status"
+        },
+        {
+          "step": "Issue a new wrapping token with an appropriate TTL if no unauthorized unwrap occurred",
+          "command": "vault token create -wrap-ttl=5m"
+        }
+      ],
+      "references": [
+        {
+          "title": "Response wrapping",
+          "url": "https://developer.hashicorp.com/vault/docs/concepts/response-wrapping"
+        },
+        {
+          "title": "Wrapping API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/wrapping-unwrap"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [WARN]  core: wrapping token is not valid or does not exist"
+      ]
     }
   ],
   "vault_versions": [

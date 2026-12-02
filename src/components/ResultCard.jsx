@@ -22,6 +22,9 @@ function ResultCard({ result, rank, defaultOpen }) {
       <header className="card-header">
         <span className="rank">#{rank}</span>
         <span className={`badge subsystem-${entry.subsystem}`}>{entry.subsystem}</span>
+        {entry.enterprise && (
+          <span className="badge enterprise" title="Vault Enterprise feature or error">Enterprise</span>
+        )}
         <span className={`loc loc-${entry.location}`} title={LOCATION_HINT[entry.location]}>
           {LOCATION_LABEL[entry.location]}
         </span>
