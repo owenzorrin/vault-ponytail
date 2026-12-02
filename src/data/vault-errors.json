@@ -5080,7 +5080,11 @@
           "command": "journalctl -u vault --since '-1 hour' --no-pager | grep -iE 'merkle|checkpoint|dirty page'"
         },
         {
-          "step": "Run a replication reindex on the affected cluster to rebuild the Merkle tree from storage",
+          "step": "Verify whether the Merkle tree is actually diverged before reindexing (use sys/replication/dr/secondary/merkle-check on a DR secondary)",
+          "command": "vault read sys/replication/merkle-check"
+        },
+        {
+          "step": "Only if merkle-check confirms corruption, run a replication reindex during a maintenance window (blocks writes during WAL replay)",
           "command": "vault write -f sys/replication/reindex"
         },
         {
