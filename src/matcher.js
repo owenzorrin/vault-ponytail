@@ -348,7 +348,7 @@ export function inferLogContext(text) {
     if (!subsystem) {
       subsystem = loggerSubsystem(line)
       if (!subsystem) {
-        const modMatch = /["']?@?module["']?\s*[:=]\s*["']([^"'\s]+)["']?/i.exec(line)
+        const modMatch = /(?:^|[\s{,])["']?@?module["']?\s*[:=]\s*["']([^"'\s]+)["']?/i.exec(line)
         if (modMatch) subsystem = subsystemFromModule(modMatch[1])
       }
       if (!subsystem) {
