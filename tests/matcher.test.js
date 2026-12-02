@@ -358,6 +358,13 @@ describe('Tier 3 smart NoMatch fallback', async () => {
       subsystem: 'raft',
       httpStatus: null,
     })
+    expect(inferLogContext([
+      'WARN: auth/userpass/login slow response',
+      'FATAL: storage.raft: unrecoverable custom failure',
+    ].join('\n'))).toEqual({
+      subsystem: 'raft',
+      httpStatus: null,
+    })
     expect(inferLogContext('completely unrelated sentence')).toEqual({
       subsystem: null,
       httpStatus: null,

@@ -322,7 +322,8 @@ function subsystemFromModule(mod) {
   return hit ? hit[1] : null
 }
 
-const ERROR_WARN_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT|WARN|WARNING)\]|(?:^|\s)(?:ERROR|WARN):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit|warn|warning)\b)/i
+const ERROR_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
+const WARN_LINE_RE = /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
 const INFO_DEBUG_LINE_RE = /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
 
 export function inferLogContext(text) {
@@ -331,12 +332,13 @@ export function inferLogContext(text) {
     .map((raw) => ({ raw: stripAnsi(raw).trim(), norm: normalizeLine(raw) }))
     .filter((x) => x.norm)
 
-  // Check ERROR/WARN lines first, then unleveled lines, then INFO/DEBUG lines so
-  // benign startup INFO lines never override a later unmatched ERROR line.
+  // Check ERROR/FATAL lines first, then WARN, then unleveled, then INFO/DEBUG
+  // so warnings or startup INFO lines never override a fatal/error line.
   const priority = (raw) => {
-    if (ERROR_WARN_LINE_RE.test(raw)) return 0
-    if (INFO_DEBUG_LINE_RE.test(raw)) return 2
-    return 1
+    if (ERROR_LINE_RE.test(raw)) return 0
+    if (WARN_LINE_RE.test(raw)) return 1
+    if (INFO_DEBUG_LINE_RE.test(raw)) return 3
+    return 2
   }
   const ordered = [...rawLines].sort((a, b) => priority(a.raw) - priority(b.raw))
 
