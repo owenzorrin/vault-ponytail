@@ -6165,6 +6165,60 @@
       "examples": [
         "2024-05-01T10:00:00.000Z [WARN]  core: wrapping token is not valid or does not exist"
       ]
+    },
+    {
+      "id": "auth-user-locked-out",
+      "title": "Auth user locked out after exceeding failed login attempts",
+      "subsystem": "auth",
+      "location": "both",
+      "patterns": [
+        "login attempts exceeded, user is locked out"
+      ],
+      "summary": "Vault's user lockout feature temporarily blocked logins for a user on a credential auth method (such as userpass, LDAP, or AppRole) after consecutive failed login attempts exceeded the lockout threshold. Vault returns a generic permission denied to the client while logging the lockout on the server.",
+      "internal_causes": [
+        "Auth mount or server `user_lockout` threshold (`lockout_threshold`, default 5) or duration (`lockout_duration`, default 15m) is too strict for the workload.",
+        "User lockout is enabled globally or per-mount via `sys/auth/<mount>/tune`."
+      ],
+      "external_causes": [
+        "A user, CI/CD job, or service account is repeatedly authenticating with a stale/expired password or secret ID.",
+        "Possible credential-stuffing or brute-force login attempts against the auth mount."
+      ],
+      "troubleshooting_steps": [
+        {
+          "step": "Check locked user count metrics across the namespace (optionally filter with mount_accessor=<accessor>)",
+          "command": "vault read sys/locked-users"
+        },
+        {
+          "step": "Inspect the auth mount's accessor and lockout tuning (user_lockout_threshold, user_lockout_duration, user_lockout_counter_reset_duration)",
+          "command": "vault auth list -detailed && vault read sys/auth/<mount-path>/tune"
+        },
+        {
+          "step": "Check the audit log to see which remote IP or client is generating repeated failed logins before unlocking",
+          "command": "jq -c 'select(.error != null and (.request.path | startswith(\"auth/\"))) | {time, path: .request.path, remote: .request.remote_address, error}' /var/log/vault/audit.log | tail -20"
+        },
+        {
+          "step": "Unlock the user manually once you confirm the failures are benign (mount_accessor from vault auth list -detailed; alias_identifier is the username or role_id)",
+          "command": "vault write -f sys/locked-users/<mount_accessor>/unlock/<alias_identifier>"
+        },
+        {
+          "step": "Review server-level user_lockout stanzas if thresholds need adjustment",
+          "command": "grep -n -A8 'user_lockout' /etc/vault.d/vault.hcl"
+        }
+      ],
+      "references": [
+        {
+          "title": "User lockout configuration",
+          "url": "https://developer.hashicorp.com/vault/docs/configuration/user-lockout"
+        },
+        {
+          "title": "Locked users API",
+          "url": "https://developer.hashicorp.com/vault/api-docs/system/locked-users"
+        }
+      ],
+      "examples": [
+        "2024-05-01T10:00:00.000Z [ERROR] core: login attempts exceeded, user is locked out: request_path=auth/userpass/login/alice",
+        "[ERROR] core: login attempts exceeded, user is locked out: request_path=auth/ldap/login/jdoe"
+      ]
     }
   ],
   "vault_versions": [
