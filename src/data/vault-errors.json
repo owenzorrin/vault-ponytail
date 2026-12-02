@@ -5594,8 +5594,8 @@
       ],
       "troubleshooting_steps": [
         {
-          "step": "Check lock status for the namespace and its parent namespaces",
-          "command": "vault read sys/namespaces/api-lock/lock-status/<namespace-path>"
+          "step": "Check the namespace's locked field from the parent/root namespace (or inspect all namespaces with vault namespace list -detailed)",
+          "command": "vault read sys/namespaces/<namespace-path>"
         },
         {
           "step": "Confirm with security/ops whether the lock was intentional before unlocking",
