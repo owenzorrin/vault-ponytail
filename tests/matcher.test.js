@@ -3,7 +3,7 @@ import { analyze, normalize, normalizeLine, catalog, appliesTo, cmpVersion } fro
 
 const SUBSYSTEMS = [
   'raft', 'storage', 'seal', 'auth', 'pki', 'transit', 'replication', 'audit',
-  'token', 'identity', 'tls', 'ha', 'network',
+  'token', 'identity', 'tls', 'ha', 'network', 'enterprise',
 ]
 
 const top = (text, n = 1) => analyze(text, { limit: n }).map((r) => r.entry.id)
@@ -51,10 +51,9 @@ describe('catalog', () => {
     expect(cmds.filter((c) => /diff <\(openssl/.test(c))).toEqual([])
   })
 
-  it('has 50-100 entries with unique ids', () => {
+  it('has at least 100 entries with unique ids', () => {
     const ids = catalog.entries.map((e) => e.id)
-    expect(ids.length).toBeGreaterThanOrEqual(50)
-    expect(ids.length).toBeLessThanOrEqual(100)
+    expect(ids.length).toBeGreaterThanOrEqual(100)
     expect(new Set(ids).size).toBe(ids.length)
   })
 
@@ -260,6 +259,18 @@ describe('analyze: real-world log lines', () => {
   it('returns no matches for unrelated text', () => {
     expect(analyze('the quick brown fox jumps over the lazy dog')).toEqual([])
     expect(analyze('')).toEqual([])
+  })
+
+  it('matches Vault Enterprise WAL overload on token creation', () => {
+    const line = '[ERROR] core: failed to create token: error="failed to persist accessor index entry: overloaded, try again later"'
+    expect(top(line)).toEqual(['wal-overloaded'])
+  })
+
+  it('matches Vault Enterprise licensing, namespace lock, Sentinel, and replication errors', () => {
+    expect(top('[ERROR] core: licensing error: error="this license does not include HSM"')).toEqual(['enterprise-license-error'])
+    expect(top('API access to this namespace has been locked by an administrator - "ns1/" must be unlocked to gain access.')).toEqual(['enterprise-namespace-locked'])
+    expect(top('egp standard policy "cidr-check" evaluation resulted in denial.')).toEqual(['auth-sentinel-denied'])
+    expect(top('[ERROR] replication.fsm: state is still irreconcilable after reindex, try reindexing primary cluster')).toEqual(['replication-irreconcilable'])
   })
 })
 
