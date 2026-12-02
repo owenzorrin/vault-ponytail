@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { analyze } from '../src/matcher.js'
+import { formatRedactionSummary, redactText } from '../src/redact.js'
+import { buildTicketMarkdown } from '../src/exportMarkdown.js'
+
+describe('redactText', () => {
+  it('scrubs Vault tokens, JWTs, AWS keys/ARNs, secrets, emails, and IPv4s without mangling versions', () => {
+    const sample = [
+      'Vault v1.19.2 X-Vault-Token: hvs.CAESIJ1234567890abcdef',
+      'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.sig123',
+      'key=AKIAIOSFODNN7EXAMPLE arn=arn:aws:kms:us-east-1:123456789012:key/abcd-1234',
+      'secret_id="my-super-secret" user=alice@example.com peer=10.24.0.15:8201',
+    ].join('\n')
+
+    const res = redactText(sample)
+    expect(res.text).toContain('Vault v1.19.2')
+    expect(res.text).not.toContain('hvs.CAESIJ1234567890abcdef')
+    expect(res.text).not.toContain('eyJhbGciOiJIUzI1NiJ9')
+    expect(res.text).not.toContain('AKIAIOSFODNN7EXAMPLE')
+    expect(res.text).not.toContain('123456789012')
+    expect(res.text).not.toContain('my-super-secret')
+    expect(res.text).not.toContain('alice@example.com')
+    expect(res.text).not.toContain('10.24.0.15')
+    expect(res.text).toContain('[REDACTED_VAULT_TOKEN]')
+    expect(res.text).toContain('[REDACTED_JWT]')
+    expect(res.text).toContain('[REDACTED_AWS_KEY]')
+    expect(res.text).toContain('[REDACTED_ARN]')
+    expect(res.text).toContain('[REDACTED_SECRET]')
+    expect(res.text).toContain('[REDACTED_EMAIL]')
+    expect(res.text).toContain('[REDACTED_IP]:8201')
+    expect(res.total).toBeGreaterThanOrEqual(7)
+    expect(formatRedactionSummary(res.counts)).toContain('Vault token')
+  })
+
+  it('scrubs PEM private keys across multiple lines', () => {
+    const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----'
+    const res = redactText(pem)
+    expect(res.text).toBe('[REDACTED_PRIVATE_KEY]')
+    expect(res.counts.private_key).toBe(1)
+  })
+})
+
+describe('buildTicketMarkdown', () => {
+  it('exports ranked matches with checked checklist items, KB links, and redacted input', () => {
+    const raw = '2024-05-01T10:00:00Z [WARN] storage.raft: heartbeat timeout reached, starting election: last-leader-addr=10.0.0.2:8201 token=hvs.CAESIJ1234567890abcdef'
+    const results = analyze(raw, { limit: 1 })
+    const id = results[0].entry.id
+
+    const { markdown, redaction } = buildTicketMarkdown({
+      rawInput: raw,
+      results,
+      vaultVersion: '2.2',
+      checkedById: { [id]: [true, false] },
+      redact: true,
+    })
+
+    expect(redaction.total).toBe(2)
+    expect(markdown).toContain('## Vault Ponytail Triage Report')
+    expect(markdown).toContain('**Vault version:** 2.2.x')
+    expect(markdown).toContain('- [x] ')
+    expect(markdown).toContain('- [ ] ')
+    expect(markdown).toContain('**Related KB & docs:**')
+    expect(markdown).toContain('[REDACTED_IP]:8201')
+    expect(markdown).toContain('[REDACTED_VAULT_TOKEN]')
+    expect(markdown).not.toContain('10.0.0.2')
+    expect(markdown).not.toContain('hvs.CAESIJ1234567890abcdef')
+  })
+
+  it('exports NoMatch fallback with inferred subsystem, HTTP status, and checked steps', () => {
+    const raw = '2024-05-01T10:00:00Z [ERROR] storage.raft: custom unrecognized glitch Code: 503 peer=192.168.1.9'
+    const { markdown } = buildTicketMarkdown({
+      rawInput: raw,
+      results: [],
+      vaultVersion: '2.2',
+      checkedById: { __nomatch__: [true] },
+      redact: true,
+    })
+
+    expect(markdown).toContain('### No exact error pattern matched')
+    expect(markdown).toContain('Inferred subsystem: raft')
+    expect(markdown).toContain('HTTP 503')
+    expect(markdown).toContain('- [x] ')
+    expect(markdown).not.toContain('192.168.1.9')
+  })
+
+  it('uses a longer code fence when raw logs contain triple backticks', () => {
+    const raw = '```nested\n[ERROR] something broke\n```'
+    const { markdown } = buildTicketMarkdown({ rawInput: raw, results: [], redact: true })
+    expect(markdown).toContain('````text')
+  })
+})

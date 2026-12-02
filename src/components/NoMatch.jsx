@@ -4,7 +4,7 @@ import { SUBSYSTEM_GUIDANCE } from '../subsystemGuidance.js'
 import { rankArticlesForRawLog } from '../articles.js'
 import Checklist from './Checklist.jsx'
 
-function NoMatch({ input = '' }) {
+function NoMatch({ input = '', checkedSteps, onToggleStep }) {
   const { subsystem, httpStatus } = useMemo(() => inferLogContext(input), [input])
   const articles = useMemo(
     () => rankArticlesForRawLog(input, { subsystem, limit: 5 }),
@@ -47,7 +47,7 @@ function NoMatch({ input = '' }) {
         </div>
       )}
 
-      <Checklist steps={steps} />
+      <Checklist steps={steps} done={checkedSteps} onToggle={onToggleStep} />
     </div>
   )
 }
