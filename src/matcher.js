@@ -310,6 +310,12 @@ const PATH_SUBSYSTEMS = [
   [/\btoken\b|\bexpiration:/i, 'token'],
 ]
 
+function subsystemFromModule(mod) {
+  if (!mod) return null
+  const hit = LOGGER_SUBSYSTEMS.find(([re]) => re.test(mod.toLowerCase()))
+  return hit ? hit[1] : null
+}
+
 export function inferLogContext(text) {
   const lines = normalize(text)
   let subsystem = null
@@ -318,12 +324,16 @@ export function inferLogContext(text) {
     if (!subsystem) {
       subsystem = loggerSubsystem(line)
       if (!subsystem) {
+        const modMatch = /["']?@?module["']?\s*[:=]\s*["']([^"'\s]+)["']?/i.exec(line)
+        if (modMatch) subsystem = subsystemFromModule(modMatch[1])
+      }
+      if (!subsystem) {
         const hit = PATH_SUBSYSTEMS.find(([re]) => re.test(line))
         if (hit) subsystem = hit[1]
       }
     }
     if (!httpStatus) {
-      const m = /\b(?:Code|status(?:_code| code)?)\s*[:=]\s*([45]\d{2})\b/i.exec(line)
+      const m = /["']?(?:Code|status(?:_code| code)?)["']?\s*[:=]\s*["']?([45]\d{2})\b/i.exec(line)
       if (m) httpStatus = Number(m[1])
     }
     if (subsystem && httpStatus) break

@@ -343,6 +343,10 @@ describe('Tier 3 smart NoMatch fallback', async () => {
       subsystem: 'auth',
       httpStatus: 403,
     })
+    expect(inferLogContext('{"@level":"error","@module":"storage.raft","@message":"custom glitch","status_code":503}')).toEqual({
+      subsystem: 'raft',
+      httpStatus: 503,
+    })
     expect(inferLogContext('completely unrelated sentence')).toEqual({
       subsystem: null,
       httpStatus: null,
