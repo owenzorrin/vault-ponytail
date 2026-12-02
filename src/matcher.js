@@ -316,11 +316,27 @@ function subsystemFromModule(mod) {
   return hit ? hit[1] : null
 }
 
+const ERROR_WARN_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT|WARN|WARNING)\]|(?:^|\s)(?:ERROR|WARN):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit|warn|warning)\b)/i
+const INFO_DEBUG_LINE_RE = /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
+
 export function inferLogContext(text) {
-  const lines = normalize(text)
+  const rawLines = String(text ?? '')
+    .split(/\r?\n/)
+    .map((raw) => ({ raw: stripAnsi(raw).trim(), norm: normalizeLine(raw) }))
+    .filter((x) => x.norm)
+
+  // Check ERROR/WARN lines first, then unleveled lines, then INFO/DEBUG lines so
+  // benign startup INFO lines never override a later unmatched ERROR line.
+  const priority = (raw) => {
+    if (ERROR_WARN_LINE_RE.test(raw)) return 0
+    if (INFO_DEBUG_LINE_RE.test(raw)) return 2
+    return 1
+  }
+  const ordered = [...rawLines].sort((a, b) => priority(a.raw) - priority(b.raw))
+
   let subsystem = null
   let httpStatus = null
-  for (const line of lines) {
+  for (const { norm: line } of ordered) {
     if (!subsystem) {
       subsystem = loggerSubsystem(line)
       if (!subsystem) {

@@ -347,6 +347,13 @@ describe('Tier 3 smart NoMatch fallback', async () => {
       subsystem: 'raft',
       httpStatus: 503,
     })
+    expect(inferLogContext([
+      '2024-05-01T10:00:00Z [INFO]  core: successfully mounted: path=auth/userpass/',
+      '2024-05-01T10:00:01Z [ERROR] storage.raft: custom unrecognized glitch',
+    ].join('\n'))).toEqual({
+      subsystem: 'raft',
+      httpStatus: null,
+    })
     expect(inferLogContext('completely unrelated sentence')).toEqual({
       subsystem: null,
       httpStatus: null,
