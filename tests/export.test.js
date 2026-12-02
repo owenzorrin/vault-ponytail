@@ -80,7 +80,12 @@ describe('redactText', () => {
     expect(res.text).not.toContain('truncated-secret')
     expect(res.text).not.toContain('987654')
     const jsonLine = res.text.split('\n')[2]
-    expect(JSON.parse(jsonLine)).toEqual({ password: null, api_key: '[REDACTED_SECRET]', client_secret: false })
+    expect(JSON.parse(jsonLine)).toEqual({
+      password: '[REDACTED_SECRET]',
+      api_key: '[REDACTED_SECRET]',
+      client_secret: '[REDACTED_SECRET]',
+    })
+    expect(redactText('password=True').text).toBe('password=[REDACTED_SECRET]')
   })
 
   it('scrubs PEM private keys across multiple lines', () => {
