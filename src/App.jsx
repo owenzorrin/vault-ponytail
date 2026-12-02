@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { analyze, appliesTo, catalog, VAULT_VERSIONS } from './matcher.js'
+import { analyze, appliesTo, catalog, logIndex, VAULT_VERSIONS } from './matcher.js'
 import ResultCard from './components/ResultCard.jsx'
 import NoMatch from './components/NoMatch.jsx'
 
@@ -107,7 +107,7 @@ function App() {
           </div>
         </div>
         <div className="catalog-stats">
-          {catalog.entries.length} known errors &middot; {subsystems.size} subsystems
+          {catalog.entries.length} playbooks &middot; {logIndex.entries.length.toLocaleString()} auto-indexed logs &middot; {subsystems.size} subsystems
         </div>
       </header>
 
@@ -183,7 +183,7 @@ function App() {
               </p>
             </div>
           )}
-          {results && results.length === 0 && <NoMatch />}
+          {results && results.length === 0 && <NoMatch key={runId} input={analyzedText.current || input} />}
           {results && results.length > 0 && (
             <>
               <h2 className="panel-title">{results.length} ranked match{results.length === 1 ? '' : 'es'}</h2>

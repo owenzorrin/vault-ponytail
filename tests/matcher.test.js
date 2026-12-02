@@ -287,3 +287,59 @@ describe('loggerSubsystem', async () => {
     expect(loggerSubsystem('no logger here')).toBeNull()
   })
 })
+
+describe('Tier 2 auto-indexed Vault log fallback', async () => {
+  const { logIndex } = await import('../src/matcher.js')
+
+  it('ships a valid sanitized auto-extracted index of 1000+ log templates', () => {
+    expect(logIndex.entries.length).toBeGreaterThanOrEqual(1000)
+    const allowedSubsystems = new Set([...SUBSYSTEMS, 'core'])
+    for (const rec of logIndex.entries) {
+      expect(typeof rec.m).toBe('string')
+      expect(rec.m.length).toBeGreaterThanOrEqual(14)
+      expect(allowedSubsystems.has(rec.s)).toBe(true)
+      expect(['internal', 'external', 'both']).toContain(rec.l)
+    }
+  })
+
+  it('falls back to Tier 2 for uncataloged Vault & Enterprise server log errors', () => {
+    const res = analyze('2024-05-01T10:00:00.000Z [ERROR] core: failed to audit request: path=secret/data/foo')
+    expect(res.length).toBeGreaterThan(0)
+    expect(res[0].entry.tier).toBe(2)
+    expect(res[0].entry.subsystem).toBe('audit')
+    expect(res[0].entry.enterprise).toBe(true)
+    expect(res[0].entry.troubleshooting_steps.length).toBeGreaterThan(0)
+  })
+
+  it('keeps Tier 1 curated playbooks ranked above Tier 2 when Tier 1 matches', () => {
+    const res = analyze('[ERROR] core: login attempts exceeded, user is locked out: request_path=auth/userpass/login/alice')
+    expect(res[0].entry.id).toBe('auth-user-locked-out')
+    expect(res[0].entry.tier).toBeUndefined()
+  })
+})
+
+describe('Tier 3 smart NoMatch fallback', async () => {
+  const { inferLogContext } = await import('../src/matcher.js')
+  const { rankArticlesForRawLog } = await import('../src/articles.js')
+
+  it('infers subsystem and HTTP status from raw logs', () => {
+    expect(inferLogContext('2024-05-01 [ERROR] storage.raft: custom plugin glitch Code: 503')).toEqual({
+      subsystem: 'raft',
+      httpStatus: 503,
+    })
+    expect(inferLogContext('request failed on path auth/oidc/callback status=403')).toEqual({
+      subsystem: 'auth',
+      httpStatus: 403,
+    })
+    expect(inferLogContext('completely unrelated sentence')).toEqual({
+      subsystem: null,
+      httpStatus: null,
+    })
+  })
+
+  it('ranks relevant KB and official docs from raw uncataloged log text', () => {
+    const hits = rankArticlesForRawLog('custom plugin error during raft autopilot snapshot rotation', { subsystem: 'raft' })
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0].article.url).toMatch(/^https:\/\//)
+  })
+})

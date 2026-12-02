@@ -1,4 +1,6 @@
 import defaultCatalog from './data/vault-errors.json'
+import defaultLogIndex from './data/vault-log-index.json'
+import { SUBSYSTEM_GUIDANCE } from './subsystemGuidance.js'
 
 const ANSI_RE = /\x1b\[[0-9;?]*[ -\/]*[@-~]/g
 const PREFIX_RES = [
@@ -226,21 +228,136 @@ export function appliesTo(entry, vaultVersion) {
   return true
 }
 
+const FORMAT_VERB_RE = /%[+\-#0 ]*\d*(?:\.\d+)?[vTtbcdoqxXUeEfFgGspw]/g
+
+function compileTemplate(msg) {
+  const parts = msg.split(FORMAT_VERB_RE)
+  const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')
+  const staticLen = parts.join('').replace(/[^a-z0-9]/gi, '').length
+  return { re: new RegExp(escaped, 'i'), staticLen }
+}
+
+const compiledLogIndex = defaultLogIndex.entries.map((rec, i) => {
+  const { re, staticLen } = compileTemplate(rec.m)
+  const cleanTitle = rec.m.replace(FORMAT_VERB_RE, '<…>').replace(/[:\s]+$/, '')
+  return { rec, idx: i, re, staticLen, cleanTitle }
+})
+
+function synthesizeTier2Entry(item) {
+  const { rec, idx, cleanTitle } = item
+  const guide = SUBSYSTEM_GUIDANCE[rec.s] || SUBSYSTEM_GUIDANCE.core
+  const slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36)
+  return {
+    id: `auto-${rec.s}-${slug}-${idx}`,
+    tier: 2,
+    title: cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1),
+    subsystem: rec.s,
+    enterprise: Boolean(rec.e),
+    location: rec.l,
+    patterns: [rec.m],
+    summary: `Matched a known Vault${rec.e ? ' Enterprise' : ''} ${rec.lv.toUpperCase()} server log message in the ${rec.s} subsystem. Review the ranked KB & docs and subsystem triage steps below.`,
+    internal_causes: guide.internal_causes,
+    external_causes: guide.external_causes,
+    troubleshooting_steps: guide.troubleshooting_steps,
+    references: guide.references,
+    examples: [rec.m],
+  }
+}
+
+function matchTier2(lines, unmatchedLines) {
+  if (unmatchedLines.length === 0) return []
+  const hits = []
+  for (const item of compiledLogIndex) {
+    const matched = []
+    let loggerAffinity = false
+    for (const line of unmatchedLines) {
+      if (item.re.test(line)) {
+        matched.push(line)
+        if (loggerSubsystem(line) === item.rec.s) loggerAffinity = true
+      }
+    }
+    if (matched.length === 0) continue
+    const score = Math.min(0.48 + Math.min(item.staticLen / 200, 0.25) + (loggerAffinity ? 0.05 : 0), 0.78)
+    hits.push({
+      entry: synthesizeTier2Entry(item),
+      score,
+      regexHits: 1,
+      overlap: 1,
+      matchedPatterns: [item.rec.m],
+      matchedLines: matched,
+    })
+  }
+  return hits
+}
+
+const PATH_SUBSYSTEMS = [
+  [/\b(?:sys\/storage\/raft|storage\.raft:)/i, 'raft'],
+  [/\bsys\/replication\b|\breplication[\w.]*:/i, 'replication'],
+  [/\bsys\/(?:namespaces|license|sync|control-group)\b/i, 'enterprise'],
+  [/\bsys\/(?:seal|unseal|managed-keys|sealwrap)\b/i, 'seal'],
+  [/\bsys\/audit\b|\baudit:/i, 'audit'],
+  [/\bauth\//i, 'auth'],
+  [/\bpki(?:_[\w-]+)?\//i, 'pki'],
+  [/\btransit\//i, 'transit'],
+  [/\bidentity\//i, 'identity'],
+  [/\btoken\b|\bexpiration:/i, 'token'],
+]
+
+export function inferLogContext(text) {
+  const lines = normalize(text)
+  let subsystem = null
+  let httpStatus = null
+  for (const line of lines) {
+    if (!subsystem) {
+      subsystem = loggerSubsystem(line)
+      if (!subsystem) {
+        const hit = PATH_SUBSYSTEMS.find(([re]) => re.test(line))
+        if (hit) subsystem = hit[1]
+      }
+    }
+    if (!httpStatus) {
+      const m = /\b(?:Code|status(?:_code| code)?)\s*[:=]\s*([45]\d{2})\b/i.exec(line)
+      if (m) httpStatus = Number(m[1])
+    }
+    if (subsystem && httpStatus) break
+  }
+  return { subsystem, httpStatus }
+}
+
 export const VAULT_VERSIONS = defaultCatalog.vault_versions || []
 
-export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 0.3, vaultVersion = null } = {}) {
+export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 0.3, vaultVersion = null, includeAutoIndex = true } = {}) {
   const lines = normalize(text)
   if (lines.length === 0) return []
   const inputTokens = new Set(tokenize(lines.join(' ')))
   const blocks = windows(lines)
 
-  return compile(catalog)
-    .filter((c) => appliesTo(c.entry, vaultVersion))
-    .map((c) => ({ entry: c.entry, ...scoreEntry(c, lines, blocks, inputTokens) }))
-    .filter((r) => r.score >= minScore)
+  const allCompiled = compile(catalog)
+  const tier1CoveredLines = new Set()
+  const tier1Results = []
+
+  for (const c of allCompiled) {
+    const scored = scoreEntry(c, lines, blocks, inputTokens)
+    if (scored.regexHits > 0) {
+      for (const ml of scored.matchedLines) tier1CoveredLines.add(ml)
+    }
+    if (appliesTo(c.entry, vaultVersion) && scored.score >= minScore) {
+      tier1Results.push({ entry: c.entry, ...scored })
+    }
+  }
+
+  let combined = tier1Results
+  if (includeAutoIndex && catalog === defaultCatalog) {
+    const unmatchedLines = lines.filter((l) => !tier1CoveredLines.has(l))
+    const tier2Results = matchTier2(lines, unmatchedLines).filter((r) => r.score >= minScore)
+    if (tier2Results.length > 0) combined = [...tier1Results, ...tier2Results]
+  }
+
+  return combined
     .sort((a, b) => b.score - a.score || b.regexHits - a.regexHits)
     .slice(0, limit)
     .map((r) => ({ ...r, confidence: Math.round(r.score * 100) }))
 }
 
 export const catalog = defaultCatalog
+export const logIndex = defaultLogIndex
