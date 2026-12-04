@@ -395,10 +395,12 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
   const uniqueSet = new Set()
   const uniqueLines = []
   const highPriorityNorm = new Set()
+  const nonInfoIndices = []
 
   for (const raw of rawLines) {
     const norm = normalizeLine(raw)
     if (!norm) continue
+    const idx = lines.length
     lines.push(norm)
     if (!uniqueSet.has(norm)) {
       uniqueSet.add(norm)
@@ -406,13 +408,35 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
     }
     if (isErrorLine(raw) || isWarnLine(raw)) {
       highPriorityNorm.add(norm)
+      nonInfoIndices.push(idx)
+    } else if (!isInfoDebugLine(raw)) {
+      nonInfoIndices.push(idx)
     }
   }
   if (lines.length === 0) return []
 
   const inputTokens = new Set(tokenize(uniqueLines.slice(0, 4000).join(' ')))
-  // Multi-line CLI/API errors span consecutive lines; always slice original lines (never deduplicated) so distant lines cannot form false windows.
-  const blocks = windows(lines.slice(0, 1500))
+  // Multi-line CLI/API errors span consecutive lines. On large logs, build consecutive
+  // windows around non-INFO/DEBUG lines (deduped by window text) so repeated chatter
+  // never crowds out multiline diagnoses later in the file.
+  let blocks
+  if (lines.length <= 1500) {
+    blocks = windows(lines)
+  } else {
+    const blockSet = new Set()
+    const addWindowAt = (start) => {
+      if (start < 0 || start >= lines.length - 1 || blockSet.size >= 1500) return
+      blockSet.add(lines.slice(start, start + WINDOW).join(' '))
+    }
+    for (const idx of nonInfoIndices) {
+      addWindowAt(idx)
+      if (blockSet.size >= 1500) break
+    }
+    for (let i = 0; i < Math.min(lines.length - 1, 500) && blockSet.size < 1500; i++) {
+      addWindowAt(i)
+    }
+    blocks = [...blockSet]
+  }
 
   const allCompiled = compile(catalog)
   const tier1CoveredLines = new Set()
