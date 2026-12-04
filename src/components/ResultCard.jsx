@@ -9,7 +9,7 @@ const LOCATION_HINT = {
   both: 'Could be Vault itself or a dependency; check both columns.',
 }
 
-function ResultCard({ result, rank, defaultOpen }) {
+function ResultCard({ result, rank, defaultOpen, checkedSteps, onToggleStep }) {
   const { entry, confidence, matchedLines } = result
   const [open, setOpen] = useState(defaultOpen)
   const articles = useMemo(
@@ -81,7 +81,7 @@ function ResultCard({ result, rank, defaultOpen }) {
         {open ? '▾' : '▸'} Troubleshooting checklist ({entry.troubleshooting_steps.length} steps)
       </button>
       <div hidden={!open}>
-        <Checklist steps={entry.troubleshooting_steps} />
+        <Checklist steps={entry.troubleshooting_steps} done={checkedSteps} onToggle={onToggleStep} />
       </div>
 
       {articles.length > 0 && (

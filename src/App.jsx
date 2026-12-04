@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { analyze, appliesTo, catalog, logIndex, VAULT_VERSIONS } from './matcher.js'
 import ResultCard from './components/ResultCard.jsx'
 import NoMatch from './components/NoMatch.jsx'
+import TicketExport from './components/TicketExport.jsx'
 
 const SAMPLE_IDS = [
   'seal-awskms',
@@ -61,6 +62,8 @@ function App() {
   const [runId, setRunId] = useState(0)
   const [vaultVersion, setVaultVersion] = useState(() => VAULT_VERSIONS[VAULT_VERSIONS.length - 1] || null)
   const [sampleFilter, setSampleFilter] = useState('all')
+  const [analyzedInput, setAnalyzedInput] = useState('')
+  const [checkedById, setCheckedById] = useState({})
   const analyzedText = useRef(null)
 
   const applicableSamples = useMemo(
@@ -84,8 +87,20 @@ function App() {
 
   const run = (text = input, n = limit, fresh = true, ver = vaultVersion) => {
     setResults(analyze(text, { limit: n, vaultVersion: ver }))
-    if (fresh || text !== analyzedText.current) setRunId((id) => id + 1)
+    setAnalyzedInput(text)
+    if (fresh || text !== analyzedText.current) {
+      setRunId((id) => id + 1)
+      setCheckedById({})
+    }
     analyzedText.current = text
+  }
+
+  const toggleStep = (cardId, stepIndex) => {
+    setCheckedById((prev) => {
+      const cur = prev[cardId] ? [...prev[cardId]] : []
+      cur[stepIndex] = !cur[stepIndex]
+      return { ...prev, [cardId]: cur }
+    })
   }
 
   const loadSample = (sample) => {
@@ -141,7 +156,7 @@ function App() {
                 {[3, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
-            <button className="clear-btn" onClick={() => { setInput(''); setResults(null) }} disabled={!input}>
+            <button className="clear-btn" onClick={() => { setInput(''); setResults(null); setAnalyzedInput(''); setCheckedById({}); analyzedText.current = null }} disabled={!input}>
               Clear
             </button>
             <span className="hint">{lineCount} line{lineCount === 1 ? '' : 's'} &middot; Ctrl/Cmd+Enter</span>
@@ -183,12 +198,34 @@ function App() {
               </p>
             </div>
           )}
-          {results && results.length === 0 && <NoMatch key={runId} input={analyzedText.current || input} />}
+          {results && (
+            <TicketExport
+              rawInput={analyzedInput}
+              results={results}
+              vaultVersion={vaultVersion}
+              checkedById={checkedById}
+            />
+          )}
+          {results && results.length === 0 && (
+            <NoMatch
+              key={runId}
+              input={analyzedInput}
+              checkedSteps={checkedById.__nomatch__}
+              onToggleStep={(i) => toggleStep('__nomatch__', i)}
+            />
+          )}
           {results && results.length > 0 && (
             <>
               <h2 className="panel-title">{results.length} ranked match{results.length === 1 ? '' : 'es'}</h2>
               {results.map((r, i) => (
-                <ResultCard key={`${runId}-${r.entry.id}`} result={r} rank={i + 1} defaultOpen={i === 0} />
+                <ResultCard
+                  key={`${runId}-${r.entry.id}`}
+                  result={r}
+                  rank={i + 1}
+                  defaultOpen={i === 0}
+                  checkedSteps={checkedById[r.entry.id]}
+                  onToggleStep={(stepIdx) => toggleStep(r.entry.id, stepIdx)}
+                />
               ))}
             </>
           )}

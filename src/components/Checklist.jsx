@@ -18,10 +18,14 @@ function CopyButton({ text }) {
   )
 }
 
-function Checklist({ steps }) {
-  const [done, setDone] = useState(() => steps.map(() => false))
-  const toggle = (i) => setDone((d) => d.map((v, j) => (j === i ? !v : v)))
-  const count = done.filter(Boolean).length
+function Checklist({ steps, done: controlledDone, onToggle }) {
+  const [localDone, setLocalDone] = useState(() => steps.map(() => false))
+  const done = controlledDone ?? localDone
+  const toggle = (i) => {
+    if (onToggle) onToggle(i)
+    else setLocalDone((d) => d.map((v, j) => (j === i ? !v : v)))
+  }
+  const count = steps.filter((_, i) => Boolean(done[i])).length
 
   return (
     <div className="checklist">
@@ -30,7 +34,7 @@ function Checklist({ steps }) {
         {steps.map((s, i) => (
           <li key={i} className={done[i] ? 'done' : ''}>
             <label>
-              <input type="checkbox" checked={done[i]} onChange={() => toggle(i)} />
+              <input type="checkbox" checked={Boolean(done[i])} onChange={() => toggle(i)} />
               <span>{s.step}</span>
             </label>
             {s.command && (
