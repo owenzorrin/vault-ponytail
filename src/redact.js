@@ -7,7 +7,7 @@ const RULES = [
     label: 'private key',
     // Match full PEM block up to END marker, or truncated PEM header + following base64/PEM header lines only
     // so a diagnostic message quoting "-----BEGIN PRIVATE KEY-----" never erases subsequent log lines.
-    re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----|(?:\r?\n(?:[A-Za-z0-9+/=]{16,}|(?:Proc-Type|DEK-Info):[^\r\n]*))*)/g,
+    re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----|(?:\r?\n[ \t]*(?:[A-Za-z0-9+/=]{16,}|(?:Proc-Type|DEK-Info):[^\r\n]*))*)/g,
     replace: () => '[REDACTED_PRIVATE_KEY]',
   },
   {
