@@ -429,6 +429,7 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
       blockSet.add(lines.slice(start, start + WINDOW).join(' '))
     }
     for (const idx of nonInfoIndices) {
+      addWindowAt(idx - 1)
       addWindowAt(idx)
       if (blockSet.size >= 1500) break
     }
