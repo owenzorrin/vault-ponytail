@@ -32,10 +32,18 @@ export function buildTicketMarkdown({
 } = {}) {
   const rawStr = String(rawInput ?? '')
   const rawAllLines = rawStr.split(/\r?\n/)
-  const exportLogSlice = rawAllLines.length > MAX_EXPORT_LOG_LINES
-    ? `${rawAllLines.slice(0, MAX_EXPORT_LOG_LINES).join('\n')}\n... (${(rawAllLines.length - MAX_EXPORT_LOG_LINES).toLocaleString()} more lines omitted)`
+  const omittedCount = Math.max(0, rawAllLines.length - MAX_EXPORT_LOG_LINES)
+  const exportLogHead = omittedCount > 0
+    ? rawAllLines.slice(0, MAX_EXPORT_LOG_LINES).join('\n')
     : rawStr
-  const redactedInput = redact ? redactText(exportLogSlice) : { text: exportLogSlice, counts: {}, total: 0 }
+  const redactedHead = redact ? redactText(exportLogHead) : { text: exportLogHead, counts: {}, total: 0 }
+  const redactedInput = {
+    text: omittedCount > 0
+      ? `${redactedHead.text}\n... (${omittedCount.toLocaleString()} more lines omitted)`
+      : redactedHead.text,
+    counts: redactedHead.counts,
+    total: redactedHead.total,
+  }
   const scrub = (s) => (redact ? redactText(s).text : String(s ?? ''))
   const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
 
@@ -43,7 +51,7 @@ export function buildTicketMarkdown({
   lines.push('## Vault Ponytail Triage Report')
   lines.push('')
   if (fileName) {
-    lines.push(`- **Source file:** \`${fileName}\``)
+    lines.push(`- **Source file:** \`${scrub(fileName).replace(/`/g, "'")}\``)
   }
   lines.push(`- **Vault version:** ${vaultVersion ? `${vaultVersion}.x` : 'All versions'}`)
   lines.push(`- **Matches found:** ${results.length}`)
