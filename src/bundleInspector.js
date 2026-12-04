@@ -30,12 +30,26 @@ function unwrapData(obj) {
   return obj
 }
 
+function flattenServerStatusSnapshot(entry) {
+  if (!entry || typeof entry !== 'object') return null
+  const seal = entry.seal && typeof entry.seal === 'object' ? entry.seal : null
+  const health = entry.health && typeof entry.health === 'object' ? entry.health : null
+  if (seal || health) {
+    return { ...entry, ...(seal || {}), ...(health || {}) }
+  }
+  return entry
+}
+
 function normalizeServerStatusList(parsed) {
   if (!parsed) return []
-  if (Array.isArray(parsed)) return parsed.filter((x) => x && typeof x === 'object')
+  if (Array.isArray(parsed)) {
+    return parsed.map(flattenServerStatusSnapshot).filter(Boolean)
+  }
   if (typeof parsed === 'object') {
-    if (Array.isArray(parsed.data)) return parsed.data.filter((x) => x && typeof x === 'object')
-    const inner = unwrapData(parsed)
+    if (Array.isArray(parsed.data)) {
+      return parsed.data.map(flattenServerStatusSnapshot).filter(Boolean)
+    }
+    const inner = flattenServerStatusSnapshot(unwrapData(parsed))
     if (inner && ('sealed' in inner || 'initialized' in inner || 'version' in inner || 'cluster_name' in inner)) {
       return [inner]
     }
@@ -66,7 +80,8 @@ function classifyJsonArtifact(name, parsed) {
   // Schema-based fallback for arbitrary filenames (e.g. health-output.json)
   if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object') {
     const first = parsed[0]
-    if ('sealed' in first || 'initialized' in first) return 'server_status'
+    if ('sealed' in first || 'initialized' in first || 'health' in first || 'seal' in first) return 'server_status'
+    if ('config' in first && typeof first.config === 'object') return 'config'
     if ('Gauges' in first || 'Counters' in first || 'Samples' in first) return 'metrics'
     if ('dr' in first || 'performance' in first) return 'replication_status'
   }
