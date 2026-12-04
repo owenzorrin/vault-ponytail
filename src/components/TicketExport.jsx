@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react'
 import { buildTicketMarkdown } from '../exportMarkdown.js'
 import { formatRedactionSummary } from '../redact.js'
 
-function TicketExport({ rawInput, results, vaultVersion, checkedById, timeline = null, fileName = null }) {
+function TicketExport({ rawInput, results, vaultVersion, checkedById, timeline = null, fileName = null, bundle = null }) {
   const [redact, setRedact] = useState(true)
   const [showPreview, setShowPreview] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const { markdown, redaction } = useMemo(
-    () => buildTicketMarkdown({ rawInput, results, vaultVersion, checkedById, redact, timeline, fileName }),
-    [rawInput, results, vaultVersion, checkedById, redact, timeline, fileName],
+    () => buildTicketMarkdown({ rawInput, results, vaultVersion, checkedById, redact, timeline, fileName, bundle }),
+    [rawInput, results, vaultVersion, checkedById, redact, timeline, fileName, bundle],
   )
 
   const summary = useMemo(

@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { analyze, appliesTo, catalog, logIndex, VAULT_VERSIONS } from './matcher.js'
 import { analyzeTimeline } from './timeline.js'
-import { ACCEPTED_EXTENSIONS, formatBytes, readLogFile } from './fileLoader.js'
+import { ACCEPTED_EXTENSIONS, formatBytes, readUploadedFile } from './fileLoader.js'
+import { buildSampleDebugBundle, inspectBundle, tryInspectStandaloneJson } from './bundleInspector.js'
 import ResultCard from './components/ResultCard.jsx'
 import NoMatch from './components/NoMatch.jsx'
 import TicketExport from './components/TicketExport.jsx'
 import IncidentTimeline from './components/IncidentTimeline.jsx'
+import BundleInspector from './components/BundleInspector.jsx'
 
 const TEXTAREA_MAX_CHARS = 200_000
 
@@ -63,6 +65,8 @@ const subsystems = new Set(catalog.entries.map((e) => e.subsystem))
 function App() {
   const [input, setInput] = useState('')
   const [uploadedFile, setUploadedFile] = useState(null)
+  const [bundleReport, setBundleReport] = useState(null)
+  const [selectedBundleLog, setSelectedBundleLog] = useState(null)
   const [fileError, setFileError] = useState(null)
   const [dragActive, setDragActive] = useState(false)
   const [loadingFile, setLoadingFile] = useState(false)
@@ -120,6 +124,8 @@ function App() {
   const clearAll = () => {
     setInput('')
     setUploadedFile(null)
+    setBundleReport(null)
+    setSelectedBundleLog(null)
     setFileError(null)
     setAllResults(null)
     setAnalyzedInput('')
@@ -128,12 +134,63 @@ function App() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  const applyBundledLog = (logEntry, meta) => {
+    if (!logEntry) {
+      setSelectedBundleLog(null)
+      setUploadedFile({ ...meta, large: false, text: null })
+      setInput('')
+      setAllResults(null)
+      setAnalyzedInput('')
+      analyzedText.current = null
+      return
+    }
+    const large = logEntry.text.length > TEXTAREA_MAX_CHARS
+    setSelectedBundleLog(logEntry.path)
+    setUploadedFile({
+      ...meta,
+      large,
+      text: large ? logEntry.text : null,
+    })
+    setInput(large ? '' : logEntry.text)
+    run(logEntry.text, true, vaultVersion)
+  }
+
   const handleFile = async (file) => {
     if (!file) return
     setFileError(null)
     setLoadingFile(true)
     try {
-      const loaded = await readLogFile(file)
+      const loaded = await readUploadedFile(file)
+      if (loaded.kind === 'bundle') {
+        const report = inspectBundle(loaded.entries, { name: loaded.name, files: loaded.files })
+        setBundleReport(report)
+        const meta = {
+          name: loaded.name,
+          size: loaded.size,
+          gzip: loaded.gzip,
+          truncated: loaded.truncated,
+          isBundle: true,
+        }
+        applyBundledLog(report.logEntries[0] || null, meta)
+        return
+      }
+
+      const standaloneBundle = tryInspectStandaloneJson(loaded.name, loaded.text)
+      if (standaloneBundle) {
+        setBundleReport(standaloneBundle)
+        const meta = {
+          name: loaded.name,
+          size: loaded.size,
+          gzip: loaded.gzip,
+          truncated: loaded.truncated,
+          isBundle: true,
+        }
+        applyBundledLog(null, meta)
+        return
+      }
+
+      setBundleReport(null)
+      setSelectedBundleLog(null)
       const large = loaded.text.length > TEXTAREA_MAX_CHARS
       setUploadedFile({
         name: loaded.name,
@@ -146,11 +203,38 @@ function App() {
       setInput(large ? '' : loaded.text)
       run(loaded.text, true, vaultVersion)
     } catch (err) {
-      setFileError(err?.message || 'Could not read log file.')
+      setFileError(err?.message || 'Could not read file.')
     } finally {
       setLoadingFile(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
+  }
+
+  const selectBundleLog = (path) => {
+    if (!bundleReport) return
+    const entry = bundleReport.logEntries.find((le) => le.path === path)
+    if (!entry) return
+    applyBundledLog(entry, {
+      name: uploadedFile?.name || bundleReport.summary.bundleName,
+      size: uploadedFile?.size || 0,
+      gzip: Boolean(uploadedFile?.gzip),
+      truncated: Boolean(uploadedFile?.truncated),
+      isBundle: true,
+    })
+  }
+
+  const loadSampleBundle = () => {
+    setFileError(null)
+    const report = buildSampleDebugBundle()
+    setBundleReport(report)
+    const totalBytes = report.files.reduce((sum, f) => sum + (f.size || 0), 0)
+    applyBundledLog(report.logEntries[0] || null, {
+      name: report.summary.bundleName,
+      size: totalBytes,
+      gzip: true,
+      truncated: false,
+      isBundle: true,
+    })
   }
 
   const toggleStep = (cardId, stepIndex) => {
@@ -163,6 +247,8 @@ function App() {
 
   const loadSample = (sample) => {
     setUploadedFile(null)
+    setBundleReport(null)
+    setSelectedBundleLog(null)
     setFileError(null)
     setInput(sample.text)
     run(sample.text)
@@ -226,9 +312,9 @@ function App() {
               className="upload-btn"
               onClick={() => fileInputRef.current?.click()}
               disabled={loadingFile}
-              title="Upload or drag & drop a .log, .txt, .json, or .gz file (processed locally in your browser)"
+              title="Upload or drag & drop a .log, .txt, .json, .gz, or vault debug / hcdiag .tar.gz bundle (processed locally in your browser)"
             >
-              {loadingFile ? 'Reading...' : 'Upload .log / .gz'}
+              {loadingFile ? 'Reading...' : 'Upload log / bundle'}
             </button>
           </div>
 
@@ -265,7 +351,7 @@ function App() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run()
               }}
-              placeholder={'2024-05-01T10:00:00.000Z [ERROR] core: failed to unseal: error="..."\n\nPaste lines from Vault logs, journalctl, or CLI/API errors — or drag & drop a .log / .txt / .gz file here.'}
+              placeholder={'2024-05-01T10:00:00.000Z [ERROR] core: failed to unseal: error="..."\n\nPaste lines from Vault logs, journalctl, or CLI/API errors — or drag & drop a .log, .gz, vault debug / hcdiag .tar.gz bundle, or server_status.json file here.'}
               spellCheck={false}
             />
           )}
@@ -286,7 +372,7 @@ function App() {
                 {[3, 5, 10, ...(limit > 10 ? [limit] : [])].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
-            <button className="clear-btn" onClick={clearAll} disabled={!activeText && !uploadedFile}>
+            <button className="clear-btn" onClick={clearAll} disabled={!activeText && !uploadedFile && !bundleReport}>
               Clear
             </button>
             <span className="hint">{lineCount.toLocaleString()} line{lineCount === 1 ? '' : 's'} &middot; Ctrl/Cmd+Enter</span>
@@ -307,6 +393,10 @@ function App() {
               </select>
             </div>
             <div className="sample-list">
+              <button type="button" className="sample-btn sample-btn-bundle" onClick={loadSampleBundle}>
+                <span className="sample-sub subsystem-bundle">bundle</span>
+                Sample vault debug bundle
+              </button>
               {visibleSamples.map((s) => (
                 <button key={s.id} className="sample-btn" onClick={() => loadSample(s)}>
                   <span className={`sample-sub subsystem-${s.subsystem}`}>{s.subsystem}</span>
@@ -318,24 +408,33 @@ function App() {
         </section>
 
         <section className="results-panel" aria-live="polite">
-          {results === null && (
+          {results === null && !bundleReport && (
             <div className="placeholder">
               <h2>Where should I look?</h2>
               <p>
                 Each match tells you whether the cause is most likely <span className="loc loc-internal">Internal</span> to
                 Vault, <span className="loc loc-external">External</span> (storage backend, KMS/HSM, network, IAM), or{' '}
-                <span className="loc loc-both">Both</span>, followed by an ordered checklist.
+                <span className="loc loc-both">Both</span>, followed by an ordered checklist. Drop a{' '}
+                <code>vault debug</code> / <code>hcdiag</code> <code>.tar.gz</code> bundle or diagnostic JSON to inspect cluster health.
               </p>
             </div>
           )}
-          {results && (
+          {(results || bundleReport) && (
             <TicketExport
               rawInput={analyzedInput}
-              results={results}
+              results={results || []}
               vaultVersion={vaultVersion}
               checkedById={checkedById}
               timeline={timeline}
               fileName={uploadedFile?.name || null}
+              bundle={bundleReport}
+            />
+          )}
+          {bundleReport && (
+            <BundleInspector
+              bundle={bundleReport}
+              selectedLogPath={selectedBundleLog}
+              onSelectLog={selectBundleLog}
             />
           )}
           {results && timeline && (uploadedFile || timeline.totalLines >= 2) && (

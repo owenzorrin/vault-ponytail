@@ -1,5 +1,7 @@
+import { hasValidTarHeader, MAX_TAR_BYTES, parseTar } from './tarReader.js'
+
 export const MAX_TEXT_BYTES = 10 * 1024 * 1024 // 10 MB decompressed text cap
-export const ACCEPTED_EXTENSIONS = ['.log', '.txt', '.json', '.out', '.err', '.gz']
+export const ACCEPTED_EXTENSIONS = ['.log', '.txt', '.json', '.out', '.err', '.gz', '.tgz', '.tar']
 
 export function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
@@ -90,4 +92,126 @@ export async function readLogFile(file, { maxBytes = MAX_TEXT_BYTES } = {}) {
     gzip: false,
     truncated,
   }
+}
+
+function concatChunks(chunks, totalLength) {
+  const out = new Uint8Array(totalLength)
+  let pos = 0
+  for (const chunk of chunks) {
+    out.set(chunk, pos)
+    pos += chunk.byteLength
+  }
+  return out
+}
+
+async function readBinaryStream(stream, { maxLogBytes, maxTarBytes }) {
+  const reader = stream.getReader()
+  const chunks = []
+  let totalBytes = 0
+  let truncated = false
+  let isTar = null
+  let limit = maxTarBytes
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+
+      // Once we have >= 512 bytes, decide whether this is a tar archive or plain text
+      if (isTar === null && totalBytes + value.byteLength >= 512) {
+        const probe = new Uint8Array(512)
+        let pos = 0
+        for (const c of chunks) {
+          const take = Math.min(c.byteLength, 512 - pos)
+          probe.set(c.subarray(0, take), pos)
+          pos += take
+        }
+        const need = 512 - pos
+        if (need > 0) probe.set(value.subarray(0, need), pos)
+        isTar = hasValidTarHeader(probe, 0)
+        limit = isTar ? maxTarBytes : maxLogBytes
+      }
+
+      const remaining = limit - totalBytes
+      if (value.byteLength > remaining) {
+        if (remaining > 0) {
+          chunks.push(value.subarray(0, remaining))
+          totalBytes += remaining
+        }
+        truncated = true
+        await reader.cancel().catch(() => {})
+        break
+      }
+
+      chunks.push(value)
+      totalBytes += value.byteLength
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return {
+    bytes: concatChunks(chunks, totalBytes),
+    bytesRead: totalBytes,
+    isTar: Boolean(isTar),
+    truncated,
+  }
+}
+
+/**
+ * Load an uploaded log file OR a `vault debug` / `hcdiag` bundle (.tar.gz, .tgz, .tar).
+ * Automatically detects tar archives by header checksum so `.log.gz` and `.tar.gz` both work seamlessly.
+ */
+export async function readUploadedFile(
+  file,
+  { maxLogBytes = MAX_TEXT_BYTES, maxTarBytes = MAX_TAR_BYTES } = {},
+) {
+  if (!file) throw new Error('No file provided')
+
+  const name = file.name || 'uploaded.log'
+  const lower = name.toLowerCase()
+  const size = typeof file.size === 'number' ? file.size : 0
+  const headerBuf = await file.slice(0, 512).arrayBuffer()
+  const headerBytes = new Uint8Array(headerBuf)
+  const gzip = isGzipBytes(headerBytes) || lower.endsWith('.gz') || lower.endsWith('.tgz')
+
+  if (gzip) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('This browser does not support in-browser .gz decompression. Decompress the file locally and upload the extracted files.')
+    }
+    const stream = file.stream().pipeThrough(new DecompressionStream('gzip'))
+    const { bytes, bytesRead, isTar, truncated } = await readBinaryStream(stream, { maxLogBytes, maxTarBytes })
+
+    if (isTar) {
+      const { entries, files } = parseTar(bytes, { maxTextBytes: maxLogBytes })
+      return { kind: 'bundle', name, size, bytesRead, gzip: true, truncated, entries, files }
+    }
+
+    let text = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    if (truncated) {
+      const lastNewline = text.lastIndexOf('\n')
+      if (lastNewline > 0) text = text.slice(0, lastNewline)
+    }
+    return { kind: 'log', name, size, bytesRead, text, gzip: true, truncated }
+  }
+
+  if (hasValidTarHeader(headerBytes, 0)) {
+    const truncated = size > maxTarBytes
+    const buf = new Uint8Array(await file.slice(0, maxTarBytes).arrayBuffer())
+    const { entries, files } = parseTar(buf, { maxTextBytes: maxLogBytes })
+    return {
+      kind: 'bundle',
+      name,
+      size,
+      bytesRead: buf.byteLength,
+      gzip: false,
+      truncated,
+      entries,
+      files,
+    }
+  }
+
+  const loaded = await readLogFile(file, { maxBytes: maxLogBytes })
+  return { kind: 'log', ...loaded }
 }

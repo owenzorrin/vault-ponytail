@@ -29,6 +29,7 @@ export function buildTicketMarkdown({
   redact = true,
   timeline = null,
   fileName = null,
+  bundle = null,
 } = {}) {
   const rawStr = String(rawInput ?? '')
   const rawAllLines = rawStr.split(/\r?\n/)
@@ -37,21 +38,61 @@ export function buildTicketMarkdown({
     ? rawAllLines.slice(0, MAX_EXPORT_LOG_LINES).join('\n')
     : rawStr
   const redactedHead = redact ? redactText(exportLogHead) : { text: exportLogHead, counts: {}, total: 0 }
+  const totalCounts = { ...redactedHead.counts }
+  let totalRedacted = redactedHead.total
+  const scrub = (s, countHits = false) => {
+    const str = String(s ?? '')
+    if (!redact) return str
+    const res = redactText(str)
+    if (countHits && res.total > 0) {
+      totalRedacted += res.total
+      for (const [k, v] of Object.entries(res.counts)) {
+        totalCounts[k] = (totalCounts[k] || 0) + v
+      }
+    }
+    return res.text
+  }
   const redactedInput = {
     text: omittedCount > 0
       ? `${redactedHead.text}\n... (${omittedCount.toLocaleString()} more lines omitted)`
       : redactedHead.text,
-    counts: redactedHead.counts,
-    total: redactedHead.total,
   }
-  const scrub = (s) => (redact ? redactText(s).text : String(s ?? ''))
   const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
+
+  const bundleLines = []
+  if (bundle) {
+    const { summary, findings } = bundle
+    bundleLines.push(`### Debug Bundle Inspection (${summary.bundleType})`)
+    const meta = [
+      summary.vaultVersion ? `Vault ${summary.vaultVersion}` : null,
+      summary.clusterName ? `cluster \`${scrub(summary.clusterName, true).replace(/`/g, "'")}\`` : null,
+      summary.hostname ? `host \`${scrub(summary.hostname, true).replace(/`/g, "'")}\`` : null,
+      summary.storageType ? `storage: ${summary.storageType}` : null,
+      summary.sealed !== null ? (summary.sealed ? 'SEALED' : 'unsealed') : null,
+    ].filter(Boolean)
+    if (meta.length > 0) {
+      bundleLines.push(`*${meta.join(' · ')}*`)
+      bundleLines.push('')
+    }
+    if (findings.length > 0) {
+      for (const f of findings) {
+        const tag = f.severity.toUpperCase()
+        const cmd = f.command ? ` — \`${f.command}\`` : ''
+        bundleLines.push(`- **[${tag}] (${f.subsystem}) ${scrub(f.title, true)}:** ${scrub(f.detail, true)}${cmd}`)
+      }
+      bundleLines.push('')
+    }
+  }
 
   const lines = []
   lines.push('## Vault Ponytail Triage Report')
   lines.push('')
   if (fileName) {
     lines.push(`- **Source file:** \`${scrub(fileName).replace(/`/g, "'")}\``)
+  }
+  if (bundle) {
+    const c = bundle.counts
+    lines.push(`- **Bundle:** ${bundle.summary.bundleType} (${c.critical} critical · ${c.warning} warning · ${c.ok} healthy)`)
   }
   lines.push(`- **Vault version:** ${vaultVersion ? `${vaultVersion}.x` : 'All versions'}`)
   lines.push(`- **Matches found:** ${results.length}`)
@@ -78,14 +119,18 @@ export function buildTicketMarkdown({
   }
   if (redact) {
     lines.push(
-      redactedInput.total > 0
-        ? `- **Redaction:** Enabled (${formatRedactionSummary(redactedInput.counts)})`
+      totalRedacted > 0
+        ? `- **Redaction:** Enabled (${formatRedactionSummary(totalCounts)})`
         : '- **Redaction:** Enabled (no sensitive values detected)',
     )
   } else {
     lines.push('- **Redaction:** Disabled (verify no tokens/IPs remain before sharing)')
   }
   lines.push('')
+
+  if (bundleLines.length > 0) {
+    lines.push(...bundleLines)
+  }
 
   if (results.length > 0) {
     results.forEach((r, idx) => {
@@ -149,7 +194,7 @@ export function buildTicketMarkdown({
         lines.push('')
       }
     })
-  } else {
+  } else if (!bundle || rawStr.trim()) {
     const { subsystem, httpStatus } = inferLogContext(rawInput)
     const steps = (subsystem && SUBSYSTEM_GUIDANCE[subsystem]?.troubleshooting_steps) || GENERIC_TRIAGE
     const articles = rankArticlesForRawLog(rawInput, { subsystem, limit: 5 })
@@ -189,6 +234,6 @@ export function buildTicketMarkdown({
 
   return {
     markdown: lines.join('\n').trimEnd() + '\n',
-    redaction: { counts: redactedInput.counts, total: redactedInput.total },
+    redaction: { counts: totalCounts, total: totalRedacted },
   }
 }
