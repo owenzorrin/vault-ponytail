@@ -172,10 +172,10 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
       if (!maxTs || ts.ms > maxTs.ms) maxTs = ts
     }
 
-    parsedEvents.push({ lineNumber, severity, ts })
+    const norm = compiledResults.length > 0 ? normalizeLine(raw) : ''
+    parsedEvents.push({ lineNumber, severity, ts, norm: parsedEvents.length < 1500 ? norm : '' })
 
     if (compiledResults.length > 0) {
-      const norm = normalizeLine(raw)
       let tier1Matched = false
       for (const cr of tier1Results) {
         if (cr.regexes.some((re) => re.test(norm))) {
@@ -194,25 +194,41 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
     }
   }
 
-  // Fallback for multi-line window or fuzzy matches that didn't match a single normalized line
+  // Locate multi-line window matches accurately against consecutive normalized lines
+  // instead of inventing line 1 / last line as their location.
+  const WINDOW = 6
+  const windowLimit = Math.min(parsedEvents.length, 1500)
   for (const cr of compiledResults) {
     if (cr.count === 0 && cr.matchedLines.length > 0) {
-      cr.count = cr.matchedLines.length
-      if (parsedEvents.length > 0) {
-        cr.firstLine = parsedEvents[0].lineNumber
-        cr.lastLine = parsedEvents[parsedEvents.length - 1].lineNumber
-        if (parsedEvents[0].ts) cr.firstTimestamp = parsedEvents[0].ts
-        if (parsedEvents[parsedEvents.length - 1].ts) cr.lastTimestamp = parsedEvents[parsedEvents.length - 1].ts
+      for (let i = 0; i < windowLimit - 1; i++) {
+        const end = Math.min(windowLimit, i + WINDOW)
+        const block = parsedEvents.slice(i, end).map((e) => e.norm).join(' ')
+        if (!cr.regexes.some((re) => re.test(block))) continue
+
+        // Tighten start to skip leading unrelated lines inside the 6-line window
+        let start = i
+        while (start + 1 < end) {
+          const narrower = parsedEvents.slice(start + 1, end).map((e) => e.norm).join(' ')
+          if (cr.regexes.some((re) => re.test(narrower))) start++
+          else break
+        }
+        const ev = parsedEvents[start]
+        recordHit(cr, ev.lineNumber, ev.ts)
+        i = end - 1
+      }
+      if (cr.count === 0) {
+        // Fuzzy-only match with no regex location: preserve count without fabricating line numbers
+        cr.count = cr.matchedLines.length
       }
     }
   }
 
   // Determine the earliest-occurring matched error ("first in cascade")
-  const activeMatches = compiledResults.filter((cr) => cr.count > 0)
+  const locatedMatches = compiledResults.filter((cr) => cr.count > 0 && (cr.firstTimestamp !== null || cr.firstLine !== null))
   let firstErrorId = null
-  if (activeMatches.length > 0) {
-    const withTs = activeMatches.filter((cr) => cr.firstTimestamp !== null)
-    const pool = withTs.length > 0 ? withTs : activeMatches
+  if (locatedMatches.length > 0) {
+    const withTs = locatedMatches.filter((cr) => cr.firstTimestamp !== null)
+    const pool = withTs.length > 0 ? withTs : locatedMatches
     const sorted = [...pool].sort((a, b) => {
       if (a.firstTimestamp && b.firstTimestamp && a.firstTimestamp.ms !== b.firstTimestamp.ms) {
         return a.firstTimestamp.ms - b.firstTimestamp.ms
