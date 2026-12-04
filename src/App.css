@@ -35,15 +35,14 @@ body {
   flex: 1; display: grid; grid-template-columns: minmax(340px, 2fr) 3fr; gap: 20px;
   padding: 20px 28px; align-items: start;
 }
-@media (max-width: 960px) {
-  .main { grid-template-columns: 1fr; }
-  .input-panel { position: static; }
-}
-
 .input-panel, .results-panel { min-width: 0; }
 .input-panel {
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px;
   position: sticky; top: 20px;
+}
+@media (max-width: 960px) {
+  .main { grid-template-columns: 1fr; }
+  .input-panel { position: static; top: auto; }
 }
 .panel-title { display: block; font-size: 14px; font-weight: 600; margin-bottom: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
 
