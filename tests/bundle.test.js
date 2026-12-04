@@ -311,20 +311,60 @@ describe('inspectBundle', () => {
     ])
     expect(hcReport.findings.some((f) => f.title.includes('Vault node is sealed'))).toBe(true)
 
-    // Nested VaultDebug.tar.gz inside outer hcdiag.tar.gz
+    // Nested VaultDebug.tar.gz and vault-logs.tar.gz inside outer hcdiag.tar.gz
     const innerTar = makeTar([
       { name: 'vault-debug/server_status.json', content: JSON.stringify([{ health: { initialized: true, sealed: true } }]) },
       { name: 'vault-debug/vault.log', content: '2026-12-04T09:00:00Z [ERROR] core: Vault is sealed' },
     ])
     const innerTgz = await gzipBytes(innerTar)
+    const innerLogsTar = makeTar([
+      { name: 'logs/error.log', content: '2026-12-04T09:01:00Z [ERROR] storage.raft: failed to commit' },
+    ])
+    const innerLogsTgz = await gzipBytes(innerLogsTar)
     const outerTar = makeTar([
       { name: 'hcdiag/manifest.json', content: JSON.stringify({ hcdiag_version: '0.5.0', product: 'vault' }) },
       { name: 'hcdiag/VaultDebug.tar.gz', content: innerTgz },
+      { name: 'hcdiag/vault-logs.tar.gz', content: innerLogsTgz },
     ])
     const outerTgz = await gzipBytes(outerTar)
     const loaded = await readUploadedFile(makeFakeFile(outerTgz, 'hcdiag.tar.gz'))
     expect(loaded.kind).toBe('bundle')
     expect(loaded.entries.some((e) => e.path.endsWith('server_status.json'))).toBe(true)
     expect(loaded.entries.some((e) => e.path.endsWith('vault.log'))).toBe(true)
+    expect(loaded.entries.some((e) => e.path.endsWith('logs/error.log'))).toBe(true)
+
+    // Single-line JSON log output in hcdiag results is preserved as raw log text
+    const singleJsonLog = '{"@level":"error","@message":"core: Vault is sealed"}'
+    const hcLogReport = inspectBundle([
+      {
+        path: 'hcdiag/results.json',
+        text: JSON.stringify({
+          vault: {
+            'journalctl -u vault': { status: 'SUCCESS', result: singleJsonLog },
+          },
+        }),
+      },
+    ])
+    expect(hcLogReport.logEntries).toHaveLength(1)
+    expect(hcLogReport.logEntries[0].text).toBe(singleJsonLog)
+
+    // Tar member whose declared header size exceeds 50 MiB still extracts available prefix as truncated
+    const bigHeaderTar = makeTar([{ name: 'vault-debug/vault.log', content: 'line1\nline2\n' }])
+    // Overwrite octal size field (offset 124, 11 octal digits + NUL) with 60 MiB (0360000000 octal) and recompute checksum
+    const bigOctal = (60 * 1024 * 1024).toString(8).padStart(11, '0')
+    for (let i = 0; i < 11; i++) bigHeaderTar[124 + i] = bigOctal.charCodeAt(i)
+    bigHeaderTar[135] = 0
+    for (let i = 148; i < 156; i++) bigHeaderTar[i] = 0x20
+    let sum = 0
+    for (let i = 0; i < 512; i++) sum += bigHeaderTar[i]
+    const chk = sum.toString(8).padStart(6, '0')
+    for (let i = 0; i < 6; i++) bigHeaderTar[148 + i] = chk.charCodeAt(i)
+    bigHeaderTar[154] = 0
+    bigHeaderTar[155] = 0x20
+    const parsedBig = parseTar(bigHeaderTar)
+    expect(parsedBig.entries).toHaveLength(1)
+    expect(parsedBig.entries[0].path).toBe('vault-debug/vault.log')
+    expect(parsedBig.entries[0].truncated).toBe(true)
+    expect(parsedBig.entries[0].text).toContain('line1')
   })
 })
