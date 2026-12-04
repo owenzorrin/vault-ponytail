@@ -13,6 +13,12 @@ function safeFence(text) {
   return '`'.repeat(Math.max(3, maxLen + 1))
 }
 
+function escapeMarkdownInline(text) {
+  return String(text ?? '')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/([\\`*_{}[\]()<>#!|])/g, '\\$1')
+}
+
 function formatChecklist(steps, doneFlags = []) {
   return steps.map((s, i) => {
     const mark = doneFlags[i] ? 'x' : ' '
@@ -78,7 +84,9 @@ export function buildTicketMarkdown({
       for (const f of findings) {
         const tag = f.severity.toUpperCase()
         const cmd = f.command ? ` — \`${f.command}\`` : ''
-        bundleLines.push(`- **[${tag}] (${f.subsystem}) ${scrub(f.title, true)}:** ${scrub(f.detail, true)}${cmd}`)
+        const title = escapeMarkdownInline(scrub(f.title, true))
+        const detail = escapeMarkdownInline(scrub(f.detail, true))
+        bundleLines.push(`- **[${tag}] (${f.subsystem}) ${title}:** ${detail}${cmd}`)
       }
       bundleLines.push('')
     }
