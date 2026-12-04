@@ -323,7 +323,7 @@ function subsystemFromModule(mod) {
 }
 
 const LEADING_TS_PREFIX_RE =
-  /^(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+\S+?(?:\[\d+\])?:\s*|\[?\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?\s+(?:\S+\s+\S+?(?:\[\d+\])?:\s*)?)+/
+  /^(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+\S+?(?:\[\d+\])?:\s*|\[?\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?\s+(?:(?!(?:ERROR|ERR|FATAL|PANIC|CRIT|WARN|WARNING|INFO|DEBUG|TRACE)\b)\S+\s+\S+?(?:\[\d+\])?:\s*)?)+/
 
 const ERROR_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
 const BARE_ERROR_PREFIX_RE = /^(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
