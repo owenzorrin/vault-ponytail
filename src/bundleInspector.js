@@ -71,7 +71,7 @@ function classifyJsonArtifact(name, parsed) {
   if (lower === 'results.json') return 'hcdiag_results'
   if (lower === 'server_status.json' || lower === 'health.json' || lower === 'seal_status.json') return 'server_status'
   if (lower === 'replication_status.json') return 'replication_status'
-  if (lower === 'config.json' || lower === 'sanitized_config.json') return 'config'
+  if (lower === 'config.json' || lower === 'sanitized_config.json' || lower === 'server_config.json') return 'config'
   if (lower === 'host_info.json' || lower === 'host-info.json') return 'host_info'
   if (lower === 'metrics.json') return 'metrics'
   if (lower.includes('autopilot') || lower.includes('raft_config')) return 'raft_autopilot'
@@ -545,8 +545,16 @@ export function inspectBundle(entries = [], { name = 'bundle', files = [], nowMs
 
   // 5. Sanitized Config checks
   if (artifacts.config) {
-    const rawCfg = unwrapData(artifacts.config)
-    const cfg = rawCfg?.sanitized && typeof rawCfg.sanitized === 'object' ? rawCfg.sanitized : rawCfg
+    const latestCfg = Array.isArray(artifacts.config)
+      ? artifacts.config[artifacts.config.length - 1]
+      : artifacts.config
+    const rawCfg = unwrapData(latestCfg)
+    const cfg =
+      rawCfg?.config && typeof rawCfg.config === 'object'
+        ? rawCfg.config
+        : rawCfg?.sanitized && typeof rawCfg.sanitized === 'object'
+          ? rawCfg.sanitized
+          : rawCfg
     if (cfg && typeof cfg === 'object') {
       const storageType = cfg.storage?.type || (typeof cfg.storage === 'string' ? cfg.storage : null)
       if (storageType) summary.storageType = String(storageType)
