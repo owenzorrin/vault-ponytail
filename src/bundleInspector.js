@@ -98,7 +98,7 @@ function classifyJsonArtifact(name, parsed) {
   return null
 }
 
-function unwrapHcdiagPayload(entry) {
+function unwrapHcdiagPayload(entry, { parseJson = true } = {}) {
   if (!entry || typeof entry !== 'object') return null
   let payload = entry.result ?? entry.output ?? entry.data
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
@@ -106,7 +106,7 @@ function unwrapHcdiagPayload(entry) {
     if ('body' in payload) payload = payload.body
     else if ('response' in payload && typeof payload.response === 'object') payload = payload.response
   }
-  if (typeof payload === 'string') {
+  if (parseJson && typeof payload === 'string') {
     const parsed = safeParseJson(payload)
     if (parsed) return parsed
   }
@@ -126,9 +126,10 @@ function extractFromHcdiagResults(resultsObj, artifacts, logEntries, depth = 0) 
       continue
     }
 
-    const payload = unwrapHcdiagPayload(entry)
+    const isLogRunner = lowerKey.includes('journal') || lowerKey.includes('log')
+    const payload = unwrapHcdiagPayload(entry, { parseJson: !isLogRunner })
     if (typeof payload === 'string' && payload.trim().length > 0) {
-      if (lowerKey.includes('journal') || lowerKey.includes('log')) {
+      if (isLogRunner) {
         logEntries.push({ path: `hcdiag:${key}`, text: payload, size: payload.length })
       }
       continue
