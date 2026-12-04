@@ -209,16 +209,23 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
         const block = parsedEvents.slice(i, end).map((e) => e.norm).join(' ')
         if (!cr.regexes.some((re) => re.test(block))) continue
 
-        // Tighten start to skip leading unrelated lines inside the 6-line window
+        // Tighten start and end to the minimal consecutive span matching the error
+        // so nearby multiline errors starting in the unused window tail are not skipped.
         let start = i
         while (start + 1 < end) {
           const narrower = parsedEvents.slice(start + 1, end).map((e) => e.norm).join(' ')
           if (cr.regexes.some((re) => re.test(narrower))) start++
           else break
         }
+        let matchEnd = end
+        while (matchEnd - 1 > start) {
+          const narrower = parsedEvents.slice(start, matchEnd - 1).map((e) => e.norm).join(' ')
+          if (cr.regexes.some((re) => re.test(narrower))) matchEnd--
+          else break
+        }
         const ev = parsedEvents[start]
         recordHit(cr, ev.lineNumber, ev.ts)
-        i = end - 1
+        i = matchEnd - 1
       }
       if (cr.count === 0) {
         // Fuzzy-only match with no regex location: preserve count without fabricating line numbers
