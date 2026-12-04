@@ -129,7 +129,7 @@ export function parseTar(bytes, { maxTextBytes = MAX_TEXT_ENTRY_BYTES } = {}) {
     const prefix = readString(bytes, offset + 345, 155)
 
     const size = paxNext?.size !== undefined ? Number(paxNext.size) : sizeField
-    if (!Number.isFinite(size) || size < 0 || size > MAX_TAR_BYTES) break
+    if (!Number.isFinite(size) || size < 0 || size > Number.MAX_SAFE_INTEGER - BLOCK_SIZE * 2) break
     const dataStart = offset + BLOCK_SIZE
     const dataEnd = Math.min(bytes.length, dataStart + size)
     const paddedSize = Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE
