@@ -170,4 +170,59 @@ describe('buildTicketMarkdown with timeline & large logs', () => {
     expect(markdown).toContain('... (41 more lines omitted)')
     expect(markdown).not.toContain('10.0.0.2')
   })
+
+  it('redacts truncated PEM private keys at the 200-line export cutoff and sensitive filenames', () => {
+    const lines = [
+      ...Array.from({ length: 196 }, (_, i) => `2024-05-01T10:00:00Z [INFO] core: line ${i}`),
+      '-----BEGIN PRIVATE KEY-----',
+      'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCsecretkeydata1',
+      'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCsecretkeydata2',
+      'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCsecretkeydata3',
+      '-----END PRIVATE KEY-----',
+    ]
+    const raw = lines.join('\n')
+    const { markdown } = buildTicketMarkdown({
+      rawInput: raw,
+      results: [],
+      fileName: 'vault 10.0.1.5 alice@example.com.log',
+      redact: true,
+    })
+
+    expect(markdown).not.toContain('secretkeydata1')
+    expect(markdown).not.toContain('secretkeydata2')
+    expect(markdown).toContain('[REDACTED_PRIVATE_KEY]')
+    expect(markdown).toContain('... (1 more lines omitted)')
+    expect(markdown).not.toContain('10.0.1.5')
+    expect(markdown).not.toContain('alice@example.com')
+    expect(markdown).toContain('[REDACTED_IP]')
+    expect(markdown).toContain('[REDACTED_EMAIL]')
+  })
+
+  it('recognizes bare uppercase ERROR levels after >1500 INFO lines and locates multiline errors accurately', () => {
+    const infoLines = Array.from({ length: 1600 }, (_, i) =>
+      `2024-05-01T10:00:00Z INFO core: processed request id=req-${i}`,
+    )
+    infoLines.push(
+      '2024-05-01T10:05:00Z ERROR secrets.system.system_cadac0ac: enable audit mount failed: path=file/ error="file_path is required"',
+    )
+    const log = infoLines.join('\n')
+    const results = analyze(log, { limit: 5 })
+    expect(results.some((r) => r.entry.tier === 2 && r.entry.subsystem === 'audit')).toBe(true)
+    const tl = analyzeTimeline(log, results)
+    expect(tl.errorLines).toBe(1)
+
+    const multilineLog = [
+      '2024-05-01T09:00:00Z [INFO] core: starting server',
+      '2024-05-01T09:00:01Z [INFO] core: listener ready',
+      '2024-05-01T09:05:00Z Error making API request.',
+      'Code: 403. Errors:',
+      '* permission denied',
+    ].join('\n')
+    const mlResults = analyze(multilineLog, { limit: 5 })
+    const mlTl = analyzeTimeline(multilineLog, mlResults)
+    const perm = mlTl.byId['token-permission-denied']
+    expect(perm).toBeDefined()
+    expect(perm.firstLine).toBeGreaterThanOrEqual(3)
+    expect(perm.firstLine).not.toBe(1)
+  })
 })
