@@ -163,13 +163,18 @@ function extractMetricsStats(parsed) {
       }
     }
 
-    for (const c of [...counters, ...samples]) {
+    for (const c of counters) {
       const name = String(c?.Name || '')
-      const count = Number(c?.Count ?? c?.Sum ?? c?.Value ?? 0)
-      if (!Number.isFinite(count)) continue
-      if (name.includes('audit.log_request_failure') || name.includes('audit.log_response_failure')) {
-        auditFailures += count
-      }
+      if (!name.includes('audit.log_request_failure') && !name.includes('audit.log_response_failure')) continue
+      // Vault records 0 on success and 1 on failure; Sum holds actual failures while Count includes successes.
+      const failures = Number(c?.Sum ?? c?.Value ?? 0)
+      if (Number.isFinite(failures) && failures > 0) auditFailures += failures
+    }
+    for (const s of samples) {
+      const name = String(s?.Name || '')
+      if (!name.includes('audit.log_request_failure') && !name.includes('audit.log_response_failure')) continue
+      const failures = Number(s?.Sum ?? 0)
+      if (Number.isFinite(failures) && failures > 0) auditFailures += failures
     }
   }
 
@@ -805,7 +810,7 @@ export function buildSampleDebugBundle() {
             { Name: 'vault.core.unsealed', Value: 1 },
           ],
           Counters: [
-            { Name: 'vault.audit.log_request_failure', Count: 2 },
+            { Name: 'vault.audit.log_request_failure', Count: 150, Sum: 2 },
           ],
         },
       ]),
