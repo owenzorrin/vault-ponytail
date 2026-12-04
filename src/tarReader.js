@@ -81,8 +81,21 @@ function normalizeTarPath(raw) {
     .replace(/^\/+/, '')
 }
 
+function isNestedArchivePath(path) {
+  const lower = path.toLowerCase()
+  return lower.endsWith('.tar.gz') || lower.endsWith('.tgz') || lower.endsWith('.tar')
+}
+
 function isUsefulTextEntry(path) {
   const lower = path.toLowerCase()
+  if (
+    isNestedArchivePath(lower) ||
+    lower.endsWith('.gz') ||
+    lower.endsWith('.zip') ||
+    lower.endsWith('.prof')
+  ) {
+    return false
+  }
   const base = lower.split('/').pop() || ''
   if (
     lower.endsWith('.json') ||
@@ -163,8 +176,9 @@ export function parseTar(bytes, { maxTextBytes = MAX_TEXT_ENTRY_BYTES } = {}) {
 
     if (isRegularFile && path) {
       files.push({ path, size })
-      const lowerPath = path.toLowerCase()
-      if (isUsefulTextEntry(path)) {
+      if (isNestedArchivePath(path) && dataEnd > dataStart) {
+        nestedArchives.push({ path, bytes: bytes.subarray(dataStart, dataEnd) })
+      } else if (isUsefulTextEntry(path)) {
         const available = dataEnd - dataStart
         const truncated = size > maxTextBytes || available < size
         const sliceEnd = Math.min(dataEnd, dataStart + maxTextBytes)
@@ -174,11 +188,6 @@ export function parseTar(bytes, { maxTextBytes = MAX_TEXT_ENTRY_BYTES } = {}) {
           if (lastNl > 0) text = text.slice(0, lastNl)
         }
         entries.push({ path, size, text, truncated })
-      } else if (
-        (lowerPath.endsWith('.tar.gz') || lowerPath.endsWith('.tgz') || lowerPath.endsWith('.tar')) &&
-        dataEnd > dataStart
-      ) {
-        nestedArchives.push({ path, bytes: bytes.subarray(dataStart, dataEnd) })
       }
     }
 
