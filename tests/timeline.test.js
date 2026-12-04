@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest'
+import { analyze } from '../src/matcher.js'
+import { analyzeTimeline, classifySeverity, extractTimestamp, formatDuration } from '../src/timeline.js'
+import { formatBytes, readLogFile } from '../src/fileLoader.js'
+import { buildTicketMarkdown } from '../src/exportMarkdown.js'
+
+describe('extractTimestamp & classifySeverity', () => {
+  it('parses ISO-8601, JSON, Go log, and syslog timestamps', () => {
+    const iso = extractTimestamp('2024-05-01T10:00:00.123Z [ERROR] core: failed')
+    expect(iso?.ms).toBe(Date.parse('2024-05-01T10:00:00.123Z'))
+
+    const json = extractTimestamp('{"@timestamp":"2024-05-01T10:02:05+0000","@level":"error"}')
+    expect(json?.ms).toBe(Date.parse('2024-05-01T10:02:05Z'))
+
+    const goLog = extractTimestamp('2024/05/01 10:05:00 [WARN] storage.raft: heartbeat timeout')
+    expect(goLog?.ms).toBe(Date.parse('2024-05-01T10:05:00Z'))
+
+    const syslog = extractTimestamp('Nov 26 16:52:01 vault-1 vault[1234]: [ERROR] core: sealed', 2024)
+    expect(syslog?.ms).toBe(Date.UTC(2024, 10, 26, 16, 52, 1))
+
+    expect(extractTimestamp('plain line without time')).toBeNull()
+  })
+
+  it('classifies severity levels accurately', () => {
+    expect(classifySeverity('2024-05-01T10:00:00Z [ERROR] core: boom')).toBe('error')
+    expect(classifySeverity('FATAL: cannot start')).toBe('error')
+    expect(classifySeverity('{"@level":"warn","@message":"slow"}')).toBe('warn')
+    expect(classifySeverity('2024-05-01T10:00:00Z [INFO] core: started')).toBe('info')
+    expect(classifySeverity('unleveled output')).toBe('other')
+  })
+
+  it('formats durations cleanly', () => {
+    expect(formatDuration(12_000)).toBe('12s')
+    expect(formatDuration(258_000)).toBe('4m 18s')
+    expect(formatDuration(7_500_000)).toBe('2h 5m')
+    expect(formatDuration(90_000_000)).toBe('1d 1h')
+  })
+})
+
+describe('analyzeTimeline', () => {
+  it('computes occurrence counts, time span, first-in-cascade, and time buckets', () => {
+    const log = [
+      '2024-05-01T10:00:00.000Z [INFO]  core: starting Vault server',
+      '2024-05-01T10:00:05.000Z [WARN]  storage.raft: heartbeat timeout reached, starting election: last-leader-addr=10.0.0.2:8201',
+      '2024-05-01T10:00:10.000Z [ERROR] core: error during forwarded RPC request: error="Get \\"https://vault.example.com:8200/v1/sys/health\\": x509: certificate signed by unknown authority"',
+      '2024-05-01T10:00:15.000Z [ERROR] core: error during forwarded RPC request: error="Get \\"https://vault.example.com:8200/v1/sys/health\\": x509: certificate signed by unknown authority"',
+      '2024-05-01T10:00:20.000Z [ERROR] core: error during forwarded RPC request: error="Get \\"https://vault.example.com:8200/v1/sys/health\\": x509: certificate signed by unknown authority"',
+    ].join('\n')
+
+    const results = analyze(log, { limit: 5 })
+    const tl = analyzeTimeline(log, results)
+
+    expect(tl.totalLines).toBe(5)
+    expect(tl.infoLines).toBe(1)
+    expect(tl.warnLines).toBe(1)
+    expect(tl.errorLines).toBe(3)
+    expect(tl.durationMs).toBe(20_000)
+    expect(tl.bucketMode).toBe('time')
+    expect(tl.buckets.length).toBeGreaterThanOrEqual(4)
+
+    // Raft heartbeat timeout happened at 10:00:05 (line 2) before the 3 TLS/forwarding errors at 10:00:10+
+    expect(tl.firstErrorId).toBe('raft-heartbeat-election')
+    expect(tl.byId['raft-heartbeat-election'].count).toBe(1)
+    expect(tl.byId['raft-heartbeat-election'].firstLine).toBe(2)
+    expect(tl.byId['raft-heartbeat-election'].isFirstInCascade).toBe(true)
+
+    const tlsOrFwd = tl.byId['tls-unknown-authority'] || tl.byId['ha-forwarding-failed']
+    expect(tlsOrFwd.count).toBe(3)
+    expect(tlsOrFwd.firstLine).toBe(3)
+    expect(tlsOrFwd.lastLine).toBe(5)
+  })
+
+  it('falls back to line-position buckets when timestamps are absent', () => {
+    const log = [
+      '[INFO] core: booting',
+      '[INFO] core: listener ready',
+      '[WARN] storage.raft: heartbeat timeout reached, starting election',
+      '[ERROR] core: failed to unseal: error="AccessDeniedException: key does not exist"',
+      '[ERROR] core: failed to unseal: error="AccessDeniedException: key does not exist"',
+    ].join('\n')
+
+    const results = analyze(log, { limit: 5 })
+    const tl = analyzeTimeline(log, results)
+    expect(tl.bucketMode).toBe('lines')
+    expect(tl.buckets.length).toBeGreaterThan(0)
+    expect(tl.firstErrorId).toBe('raft-heartbeat-election')
+  })
+
+  it('finds Tier 2 errors even after thousands of unique INFO lines', () => {
+    const infoLines = Array.from({ length: 2000 }, (_, i) =>
+      `2024-05-01T10:00:00Z [INFO]  core: processed request id=req-${i}`,
+    )
+    infoLines.push(
+      '2024-05-01T10:05:00Z [ERROR] secrets.system.system_cadac0ac: enable audit mount failed: path=file/ error="file_path is required"',
+    )
+    const log = infoLines.join('\n')
+    const results = analyze(log, { limit: 5 })
+    expect(results.some((r) => r.entry.tier === 2 && r.entry.subsystem === 'audit')).toBe(true)
+    const tl = analyzeTimeline(log, results)
+    expect(tl.totalLines).toBe(2001)
+    expect(tl.errorLines).toBe(1)
+  })
+})
+
+describe('readLogFile', () => {
+  it('reads plain text log files and truncates cleanly at newline boundary', async () => {
+    const content = 'line 1\nline 2\nline 3\nline 4\n'
+    const file = new File([content], 'vault.log', { type: 'text/plain' })
+
+    const full = await readLogFile(file)
+    expect(full.name).toBe('vault.log')
+    expect(full.gzip).toBe(false)
+    expect(full.truncated).toBe(false)
+    expect(full.text).toBe(content)
+
+    const capped = await readLogFile(file, { maxBytes: 15 })
+    expect(capped.truncated).toBe(true)
+    expect(capped.text).toBe('line 1\nline 2')
+  })
+
+  it('decompresses .gz log files in-memory and enforces maxBytes cap', async () => {
+    const plain = Array.from({ length: 50 }, (_, i) => `2024-05-01T10:00:${String(i).padStart(2, '0')}Z [ERROR] line ${i}`).join('\n')
+    const compressedStream = new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'))
+    const compressedBuf = await new Response(compressedStream).arrayBuffer()
+    const gzFile = new File([compressedBuf], 'vault-server.log.gz', { type: 'application/gzip' })
+
+    const loaded = await readLogFile(gzFile)
+    expect(loaded.gzip).toBe(true)
+    expect(loaded.truncated).toBe(false)
+    expect(loaded.text).toBe(plain)
+
+    const capped = await readLogFile(gzFile, { maxBytes: 120 })
+    expect(capped.gzip).toBe(true)
+    expect(capped.truncated).toBe(true)
+    expect(capped.text.length).toBeLessThanOrEqual(120)
+    expect(capped.text).toContain('line 0')
+  })
+
+  it('formats byte sizes cleanly', () => {
+    expect(formatBytes(512)).toBe('512 B')
+    expect(formatBytes(2048)).toBe('2.0 KB')
+    expect(formatBytes(2.5 * 1024 * 1024)).toBe('2.5 MB')
+  })
+})
+
+describe('buildTicketMarkdown with timeline & large logs', () => {
+  it('includes file name, timeline summary, first-in-cascade, and truncates huge raw logs', () => {
+    const lines = [
+      '2024-05-01T10:00:00Z [WARN] storage.raft: heartbeat timeout reached, starting election: last-leader-addr=10.0.0.2:8201',
+      ...Array.from({ length: 240 }, (_, i) =>
+        `2024-05-01T10:01:${String(i % 60).padStart(2, '0')}Z [ERROR] core: error during forwarded RPC request: x509: certificate signed by unknown authority`,
+      ),
+    ]
+    const raw = lines.join('\n')
+    const results = analyze(raw, { limit: 3 })
+    const timeline = analyzeTimeline(raw, results)
+    const { markdown } = buildTicketMarkdown({
+      rawInput: raw,
+      results,
+      vaultVersion: '1.19',
+      timeline,
+      fileName: 'vault-prod.log.gz',
+      redact: true,
+    })
+
+    expect(markdown).toContain('**Source file:** `vault-prod.log.gz`')
+    expect(markdown).toContain('**Log summary:** 241 lines')
+    expect(markdown).toContain('**First error in cascade:**')
+    expect(markdown).toContain('×240 occurrences')
+    expect(markdown).toContain('... (41 more lines omitted)')
+    expect(markdown).not.toContain('10.0.0.2')
+  })
+})

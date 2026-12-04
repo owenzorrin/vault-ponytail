@@ -368,17 +368,36 @@ export function inferLogContext(text) {
 export const VAULT_VERSIONS = defaultCatalog.vault_versions || []
 
 export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 0.3, vaultVersion = null, includeAutoIndex = true } = {}) {
-  const lines = normalize(text)
+  const rawLines = String(text ?? '').split(/\r?\n/)
+  const lines = []
+  const uniqueSet = new Set()
+  const uniqueLines = []
+  const highPriorityNorm = new Set()
+
+  for (const raw of rawLines) {
+    const norm = normalizeLine(raw)
+    if (!norm) continue
+    lines.push(norm)
+    if (!uniqueSet.has(norm)) {
+      uniqueSet.add(norm)
+      uniqueLines.push(norm)
+    }
+    if (ERROR_LINE_RE.test(raw) || WARN_LINE_RE.test(raw)) {
+      highPriorityNorm.add(norm)
+    }
+  }
   if (lines.length === 0) return []
-  const inputTokens = new Set(tokenize(lines.join(' ')))
-  const blocks = windows(lines)
+
+  const inputTokens = new Set(tokenize(uniqueLines.slice(0, 4000).join(' ')))
+  // Multi-line CLI/API errors span a few consecutive lines; cap windows on huge server logs.
+  const blocks = windows(uniqueLines.length <= 1500 ? lines.slice(0, 1500) : uniqueLines.slice(0, 1000))
 
   const allCompiled = compile(catalog)
   const tier1CoveredLines = new Set()
   const tier1Results = []
 
   for (const c of allCompiled) {
-    const scored = scoreEntry(c, lines, blocks, inputTokens)
+    const scored = scoreEntry(c, uniqueLines, blocks, inputTokens)
     if (scored.regexHits > 0) {
       for (const ml of scored.matchedLines) tier1CoveredLines.add(ml)
     }
@@ -389,8 +408,14 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
 
   let combined = tier1Results
   if (includeAutoIndex && catalog === defaultCatalog) {
-    const unmatchedLines = lines.filter((l) => !tier1CoveredLines.has(l))
-    const tier2Results = matchTier2(lines, unmatchedLines).filter((r) => r.score >= minScore)
+    let unmatchedLines = uniqueLines.filter((l) => !tier1CoveredLines.has(l))
+    if (unmatchedLines.length > 1500) {
+      // On very large logs, prioritize ERROR/WARN lines so they are never crowded out by INFO chatter.
+      const prioritized = unmatchedLines.filter((l) => highPriorityNorm.has(l))
+      const rest = unmatchedLines.filter((l) => !highPriorityNorm.has(l))
+      unmatchedLines = [...prioritized, ...rest].slice(0, 1500)
+    }
+    const tier2Results = matchTier2(uniqueLines, unmatchedLines).filter((r) => r.score >= minScore)
     if (tier2Results.length > 0) combined = [...tier1Results, ...tier2Results]
   }
 

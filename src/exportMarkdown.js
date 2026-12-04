@@ -2,8 +2,10 @@ import { rankArticles, rankArticlesForRawLog } from './articles.js'
 import { GENERIC_TRIAGE, inferLogContext } from './matcher.js'
 import { SUBSYSTEM_GUIDANCE } from './subsystemGuidance.js'
 import { formatRedactionSummary, redactText } from './redact.js'
+import { formatDuration, formatShortTime } from './timeline.js'
 
 const LOCATION_LABEL = { internal: 'Internal (Vault)', external: 'External (infra/client)', both: 'Both (Vault & external)' }
+const MAX_EXPORT_LOG_LINES = 200
 
 function safeFence(text) {
   const runs = String(text ?? '').match(/`{3,}/g)
@@ -25,15 +27,47 @@ export function buildTicketMarkdown({
   vaultVersion = null,
   checkedById = {},
   redact = true,
+  timeline = null,
+  fileName = null,
 } = {}) {
-  const redactedInput = redact ? redactText(rawInput) : { text: String(rawInput ?? ''), counts: {}, total: 0 }
+  const rawStr = String(rawInput ?? '')
+  const rawAllLines = rawStr.split(/\r?\n/)
+  const exportLogSlice = rawAllLines.length > MAX_EXPORT_LOG_LINES
+    ? `${rawAllLines.slice(0, MAX_EXPORT_LOG_LINES).join('\n')}\n... (${(rawAllLines.length - MAX_EXPORT_LOG_LINES).toLocaleString()} more lines omitted)`
+    : rawStr
+  const redactedInput = redact ? redactText(exportLogSlice) : { text: exportLogSlice, counts: {}, total: 0 }
   const scrub = (s) => (redact ? redactText(s).text : String(s ?? ''))
+  const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
 
   const lines = []
   lines.push('## Vault Ponytail Triage Report')
   lines.push('')
+  if (fileName) {
+    lines.push(`- **Source file:** \`${fileName}\``)
+  }
   lines.push(`- **Vault version:** ${vaultVersion ? `${vaultVersion}.x` : 'All versions'}`)
   lines.push(`- **Matches found:** ${results.length}`)
+  if (timeline && timeline.totalLines > 0) {
+    const parts = [`${timeline.totalLines.toLocaleString()} lines`]
+    if (timeline.errorLines > 0) parts.push(`${timeline.errorLines.toLocaleString()} ERROR`)
+    if (timeline.warnLines > 0) parts.push(`${timeline.warnLines.toLocaleString()} WARN`)
+    if (timeline.firstTimestamp && timeline.lastTimestamp) {
+      const range = timeline.durationMs > 0
+        ? `${formatShortTime(timeline.firstTimestamp, spansMultipleDays)} → ${formatShortTime(timeline.lastTimestamp, spansMultipleDays)} (${formatDuration(timeline.durationMs)})`
+        : formatShortTime(timeline.firstTimestamp, spansMultipleDays)
+      parts.push(range)
+    }
+    lines.push(`- **Log summary:** ${parts.join(' · ')}`)
+    if (timeline.firstError && results.length > 1) {
+      const fe = timeline.firstError
+      const loc = [
+        fe.firstTimestamp ? formatShortTime(fe.firstTimestamp, spansMultipleDays) : null,
+        fe.firstLine ? `line ${fe.firstLine}` : null,
+        fe.count > 1 ? `×${fe.count.toLocaleString()}` : null,
+      ].filter(Boolean).join(', ')
+      lines.push(`- **First error in cascade:** ${fe.title}${loc ? ` (${loc})` : ''}`)
+    }
+  }
   if (redact) {
     lines.push(
       redactedInput.total > 0
@@ -48,11 +82,14 @@ export function buildTicketMarkdown({
   if (results.length > 0) {
     results.forEach((r, idx) => {
       const { entry, confidence, matchedLines } = r
+      const stat = timeline?.byId?.[entry.id]
       const badges = [
         entry.subsystem,
         LOCATION_LABEL[entry.location] || entry.location,
         ...(entry.enterprise ? ['Enterprise'] : []),
         ...(entry.tier === 2 ? ['Auto-indexed'] : []),
+        ...(stat?.isFirstInCascade && results.length > 1 ? ['First in cascade'] : []),
+        ...(stat && stat.count > 1 ? [`×${stat.count.toLocaleString()} occurrences`] : []),
         `${confidence}% match`,
       ]
       lines.push(`### #${idx + 1} ${entry.title}`)
@@ -60,6 +97,18 @@ export function buildTicketMarkdown({
       lines.push('')
       lines.push(entry.summary)
       lines.push('')
+
+      if (stat && (stat.firstTimestamp || stat.firstLine)) {
+        const meta = [
+          stat.firstTimestamp ? `first seen ${formatShortTime(stat.firstTimestamp, spansMultipleDays)}` : null,
+          stat.lastTimestamp && stat.firstTimestamp && stat.lastTimestamp.ms > stat.firstTimestamp.ms
+            ? `last seen ${formatShortTime(stat.lastTimestamp, spansMultipleDays)}`
+            : null,
+          stat.firstLine ? `line ${stat.firstLine}` : null,
+        ].filter(Boolean)
+        lines.push(`**Timeline:** ${meta.join(' · ')}`)
+        lines.push('')
+      }
 
       if (matchedLines.length > 0) {
         const snippet = scrub(matchedLines[0])
