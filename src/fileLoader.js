@@ -159,6 +159,41 @@ async function readBinaryStream(stream, { maxLogBytes, maxTarBytes }) {
   }
 }
 
+async function unpackNestedArchives(parsed, { maxLogBytes, maxTarBytes }) {
+  const entries = [...parsed.entries]
+  const files = [...parsed.files]
+  let truncated = false
+
+  for (const nested of parsed.nestedArchives || []) {
+    try {
+      let innerBytes = nested.bytes
+      if (isGzipBytes(innerBytes) || nested.path.toLowerCase().endsWith('.gz') || nested.path.toLowerCase().endsWith('.tgz')) {
+        if (typeof DecompressionStream === 'undefined') continue
+        const stream = new Blob([innerBytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+        const res = await readBinaryStream(stream, { maxLogBytes, maxTarBytes })
+        if (!res.isTar) continue
+        innerBytes = res.bytes
+        if (res.truncated) truncated = true
+      } else if (!hasValidTarHeader(innerBytes, 0)) {
+        continue
+      }
+
+      const inner = parseTar(innerBytes, { maxTextBytes: maxLogBytes })
+      const prefix = nested.path.replace(/\.(?:tar\.gz|tgz|tar)$/i, '')
+      for (const e of inner.entries) {
+        entries.push({ ...e, path: `${prefix}/${e.path}` })
+      }
+      for (const f of inner.files) {
+        files.push({ ...f, path: `${prefix}/${f.path}` })
+      }
+    } catch {
+      /* ignore corrupt nested archive and keep outer bundle entries */
+    }
+  }
+
+  return { entries, files, truncated }
+}
+
 /**
  * Load an uploaded log file OR a `vault debug` / `hcdiag` bundle (.tar.gz, .tgz, .tar).
  * Automatically detects tar archives by header checksum so `.log.gz` and `.tar.gz` both work seamlessly.
@@ -184,8 +219,18 @@ export async function readUploadedFile(
     const { bytes, bytesRead, isTar, truncated } = await readBinaryStream(stream, { maxLogBytes, maxTarBytes })
 
     if (isTar) {
-      const { entries, files } = parseTar(bytes, { maxTextBytes: maxLogBytes })
-      return { kind: 'bundle', name, size, bytesRead, gzip: true, truncated, entries, files }
+      const parsed = parseTar(bytes, { maxTextBytes: maxLogBytes })
+      const unpacked = await unpackNestedArchives(parsed, { maxLogBytes, maxTarBytes })
+      return {
+        kind: 'bundle',
+        name,
+        size,
+        bytesRead,
+        gzip: true,
+        truncated: truncated || unpacked.truncated,
+        entries: unpacked.entries,
+        files: unpacked.files,
+      }
     }
 
     let text = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
@@ -199,16 +244,17 @@ export async function readUploadedFile(
   if (hasValidTarHeader(headerBytes, 0)) {
     const truncated = size > maxTarBytes
     const buf = new Uint8Array(await file.slice(0, maxTarBytes).arrayBuffer())
-    const { entries, files } = parseTar(buf, { maxTextBytes: maxLogBytes })
+    const parsed = parseTar(buf, { maxTextBytes: maxLogBytes })
+    const unpacked = await unpackNestedArchives(parsed, { maxLogBytes, maxTarBytes })
     return {
       kind: 'bundle',
       name,
       size,
       bytesRead: buf.byteLength,
       gzip: false,
-      truncated,
-      entries,
-      files,
+      truncated: truncated || unpacked.truncated,
+      entries: unpacked.entries,
+      files: unpacked.files,
     }
   }
 

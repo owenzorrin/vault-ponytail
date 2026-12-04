@@ -114,6 +114,7 @@ export function parseTar(bytes, { maxTextBytes = MAX_TEXT_ENTRY_BYTES } = {}) {
 
   const entries = []
   const files = []
+  const nestedArchives = []
   let offset = 0
   let paxNext = null
   let gnuLongName = null
@@ -162,6 +163,7 @@ export function parseTar(bytes, { maxTextBytes = MAX_TEXT_ENTRY_BYTES } = {}) {
 
     if (isRegularFile && path) {
       files.push({ path, size })
+      const lowerPath = path.toLowerCase()
       if (isUsefulTextEntry(path)) {
         const available = dataEnd - dataStart
         const truncated = size > maxTextBytes || available < size
@@ -172,11 +174,16 @@ export function parseTar(bytes, { maxTextBytes = MAX_TEXT_ENTRY_BYTES } = {}) {
           if (lastNl > 0) text = text.slice(0, lastNl)
         }
         entries.push({ path, size, text, truncated })
+      } else if (
+        (lowerPath.endsWith('.tar.gz') || lowerPath.endsWith('.tgz') || lowerPath.endsWith('.tar')) &&
+        dataEnd > dataStart
+      ) {
+        nestedArchives.push({ path, bytes: bytes.subarray(dataStart, dataEnd) })
       }
     }
 
     offset = nextOffset
   }
 
-  return { entries, files }
+  return { entries, files, nestedArchives }
 }
