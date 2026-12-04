@@ -1,0 +1,339 @@
+import { normalizeLine, stripAnsi } from './matcher.js'
+
+const FORMAT_VERB_RE = /%[+\-#0 ]*\d*(?:\.\d+)?[vTtbcdoqxXUeEfFgGspw]/g
+
+const ISO_TS_RE =
+  /(?:^|[\s[{"'=])(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)/
+const GO_TS_RE = /^(\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)/
+const SYSLOG_TS_RE = /^([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\b/
+
+const MONTHS = {
+  Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
+  Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
+}
+
+const LEADING_TS_PREFIX_RE =
+  /^(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+\S+?(?:\[\d+\])?:\s*|\[?\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?\s+(?:(?!\[?(?:ERROR|ERR|FATAL|PANIC|CRIT|WARN|WARNING|INFO|DEBUG|TRACE)\b\]?)\S+\s+\S+?(?:\[\d+\])?:\s*)?)+/
+
+const ERROR_RE =
+  /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
+const BARE_ERROR_PREFIX_RE = /^(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
+const WARN_RE =
+  /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
+const BARE_WARN_PREFIX_RE = /^(?:WARN|WARNING)\s+/
+const INFO_RE =
+  /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
+const BARE_INFO_PREFIX_RE = /^(?:INFO|DEBUG|TRACE)\s+/
+
+/**
+ * Extract a timestamp from a raw Vault / journald / syslog / JSON log line.
+ * Returns { ms, raw } or null.
+ */
+export function extractTimestamp(rawLine, refYear = new Date().getUTCFullYear()) {
+  const clean = stripAnsi(String(rawLine ?? '')).trim()
+  if (!clean) return null
+
+  const iso = ISO_TS_RE.exec(clean)
+  if (iso) {
+    const raw = iso[1]
+    // Normalize space separator, comma fractional seconds, and +HHMM offset for Date.parse
+    let normalized = raw.replace(' ', 'T').replace(',', '.')
+    normalized = normalized.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')
+    if (!/[Z+-]\d{2}:\d{2}$/.test(normalized) && !normalized.endsWith('Z')) {
+      normalized += 'Z'
+    }
+    const ms = Date.parse(normalized)
+    if (!Number.isNaN(ms)) return { ms, raw }
+  }
+
+  const goMatch = GO_TS_RE.exec(clean)
+  if (goMatch) {
+    const raw = goMatch[1]
+    const normalized = raw.replace(/\//g, '-').replace(/\s+/, 'T') + 'Z'
+    const ms = Date.parse(normalized)
+    if (!Number.isNaN(ms)) return { ms, raw }
+  }
+
+  const sys = SYSLOG_TS_RE.exec(clean)
+  if (sys && Object.prototype.hasOwnProperty.call(MONTHS, sys[1])) {
+    const ms = Date.UTC(
+      refYear,
+      MONTHS[sys[1]],
+      Number(sys[2]),
+      Number(sys[3]),
+      Number(sys[4]),
+      Number(sys[5]),
+    )
+    if (!Number.isNaN(ms)) {
+      return { ms, raw: `${sys[1]} ${sys[2]} ${sys[3]}:${sys[4]}:${sys[5]}` }
+    }
+  }
+
+  return null
+}
+
+export function classifySeverity(rawLine) {
+  const clean = stripAnsi(String(rawLine ?? '')).trim()
+  const afterTs = clean.replace(LEADING_TS_PREFIX_RE, '')
+  if (ERROR_RE.test(clean) || BARE_ERROR_PREFIX_RE.test(afterTs)) return 'error'
+  if (WARN_RE.test(clean) || BARE_WARN_PREFIX_RE.test(afterTs)) return 'warn'
+  if (INFO_RE.test(clean) || BARE_INFO_PREFIX_RE.test(afterTs)) return 'info'
+  return 'other'
+}
+
+function compileResultPatterns(result) {
+  const { entry } = result
+  if (entry.tier === 2) {
+    return entry.patterns.map((msg) => {
+      const parts = msg.split(FORMAT_VERB_RE)
+      const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')
+      return new RegExp(escaped, 'i')
+    })
+  }
+  return entry.patterns.map((src) => new RegExp(src, 'i'))
+}
+
+export function formatDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '0s'
+  const totalSec = Math.round(ms / 1000)
+  if (totalSec < 60) return `${totalSec}s`
+  const days = Math.floor(totalSec / 86400)
+  const hours = Math.floor((totalSec % 86400) / 3600)
+  const mins = Math.floor((totalSec % 3600) / 60)
+  const secs = totalSec % 60
+  if (days > 0) return `${days}d ${hours}h`
+  if (hours > 0) return `${hours}h ${mins}m`
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`
+}
+
+export function formatShortTime(ts, includeDate = false) {
+  if (!ts) return ''
+  const d = new Date(ts.ms)
+  if (Number.isNaN(d.getTime())) return ts.raw
+  const iso = d.toISOString()
+  return includeDate ? `${iso.slice(0, 10)} ${iso.slice(11, 19)}Z` : `${iso.slice(11, 19)}Z`
+}
+
+/**
+ * Analyze line-level timestamps, severity counts, per-result frequency/first-seen,
+ * earliest root-cause candidate ("first in cascade"), and activity histogram buckets.
+ */
+export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
+  const rawLines = String(text ?? '').split(/\r?\n/)
+  const compiledResults = results.map((r, rankIdx) => ({
+    id: r.entry.id,
+    title: r.entry.title,
+    subsystem: r.entry.subsystem,
+    location: r.entry.location,
+    isTier2: r.entry.tier === 2,
+    rankIdx,
+    regexes: compileResultPatterns(r),
+    matchedLines: r.matchedLines || [],
+    matchedLineSet: new Set(r.matchedLines || []),
+    count: 0,
+    firstLine: null,
+    lastLine: null,
+    firstTimestamp: null,
+    lastTimestamp: null,
+  }))
+  const tier1Results = compiledResults.filter((cr) => !cr.isTier2)
+  const tier2Results = compiledResults.filter((cr) => cr.isTier2)
+
+  const recordHit = (cr, lineNumber, ts) => {
+    cr.count++
+    if (cr.firstLine === null) cr.firstLine = lineNumber
+    cr.lastLine = lineNumber
+    if (ts) {
+      if (!cr.firstTimestamp || ts.ms < cr.firstTimestamp.ms) cr.firstTimestamp = ts
+      if (!cr.lastTimestamp || ts.ms > cr.lastTimestamp.ms) cr.lastTimestamp = ts
+    }
+  }
+
+  let totalLines = 0
+  let errorLines = 0
+  let warnLines = 0
+  let infoLines = 0
+  let timestampedLines = 0
+  let minTs = null
+  let maxTs = null
+
+  const parsedEvents = []
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const raw = rawLines[i]
+    if (!raw.trim()) continue
+    totalLines++
+    const lineNumber = i + 1
+    const severity = classifySeverity(raw)
+    if (severity === 'error') errorLines++
+    else if (severity === 'warn') warnLines++
+    else if (severity === 'info') infoLines++
+
+    const ts = extractTimestamp(raw)
+    if (ts) {
+      timestampedLines++
+      if (!minTs || ts.ms < minTs.ms) minTs = ts
+      if (!maxTs || ts.ms > maxTs.ms) maxTs = ts
+    }
+
+    const norm = compiledResults.length > 0 ? normalizeLine(raw) : ''
+    parsedEvents.push({ lineNumber, severity, ts, norm })
+
+    if (compiledResults.length > 0) {
+      let tier1Matched = false
+      for (const cr of tier1Results) {
+        if (cr.regexes.some((re) => re.test(norm))) {
+          recordHit(cr, lineNumber, ts)
+          tier1Matched = true
+        }
+      }
+      if (!tier1Matched && tier2Results.length > 0) {
+        // Mirror matcher.js: Tier 2 only counts lines not covered by Tier 1,
+        // and assigns each line to at most one Tier 2 template.
+        const assigned =
+          tier2Results.find((cr) => cr.matchedLineSet.has(norm)) ||
+          tier2Results.find((cr) => cr.regexes.some((re) => re.test(norm)))
+        if (assigned) recordHit(assigned, lineNumber, ts)
+      }
+    }
+  }
+
+  // Locate multi-line window matches accurately across the full log
+  // instead of inventing line 1 / last line as their location.
+  const WINDOW = 6
+  const windowLimit = parsedEvents.length
+  for (const cr of compiledResults) {
+    if (cr.count === 0 && cr.matchedLines.length > 0) {
+      for (let i = 0; i < windowLimit - 1; i++) {
+        const end = Math.min(windowLimit, i + WINDOW)
+        const block = parsedEvents.slice(i, end).map((e) => e.norm).join(' ')
+        if (!cr.regexes.some((re) => re.test(block))) continue
+
+        // Tighten start and end to the minimal consecutive span matching the error
+        // so nearby multiline errors starting in the unused window tail are not skipped.
+        let start = i
+        while (start + 1 < end) {
+          const narrower = parsedEvents.slice(start + 1, end).map((e) => e.norm).join(' ')
+          if (cr.regexes.some((re) => re.test(narrower))) start++
+          else break
+        }
+        let matchEnd = end
+        while (matchEnd - 1 > start) {
+          const narrower = parsedEvents.slice(start, matchEnd - 1).map((e) => e.norm).join(' ')
+          if (cr.regexes.some((re) => re.test(narrower))) matchEnd--
+          else break
+        }
+        const ev = parsedEvents[start]
+        recordHit(cr, ev.lineNumber, ev.ts)
+        i = matchEnd - 1
+      }
+      if (cr.count === 0) {
+        // Fuzzy-only match with no regex location: preserve count without fabricating line numbers
+        cr.count = cr.matchedLines.length
+      }
+    }
+  }
+
+  // Determine the earliest-occurring matched error ("first in cascade")
+  const locatedMatches = compiledResults.filter((cr) => cr.count > 0 && (cr.firstTimestamp !== null || cr.firstLine !== null))
+  let firstErrorId = null
+  if (locatedMatches.length > 0) {
+    const withTs = locatedMatches.filter((cr) => cr.firstTimestamp !== null)
+    const pool = withTs.length > 0 ? withTs : locatedMatches
+    const sorted = [...pool].sort((a, b) => {
+      if (a.firstTimestamp && b.firstTimestamp && a.firstTimestamp.ms !== b.firstTimestamp.ms) {
+        return a.firstTimestamp.ms - b.firstTimestamp.ms
+      }
+      if (a.firstLine !== null && b.firstLine !== null && a.firstLine !== b.firstLine) {
+        return a.firstLine - b.firstLine
+      }
+      return a.rankIdx - b.rankIdx
+    })
+    firstErrorId = sorted[0].id
+  }
+
+  const byId = {}
+  const entries = []
+  for (const cr of compiledResults) {
+    const stat = {
+      id: cr.id,
+      title: cr.title,
+      subsystem: cr.subsystem,
+      location: cr.location,
+      count: cr.count,
+      firstLine: cr.firstLine,
+      lastLine: cr.lastLine,
+      firstTimestamp: cr.firstTimestamp,
+      lastTimestamp: cr.lastTimestamp,
+      isFirstInCascade: cr.id === firstErrorId,
+    }
+    byId[cr.id] = stat
+    if (cr.count > 0) entries.push(stat)
+  }
+
+  // Build activity histogram buckets (by time when spanning >= 1s, else by line position)
+  const durationMs = minTs && maxTs ? Math.max(0, maxTs.ms - minTs.ms) : 0
+  let bucketMode = 'none'
+  let buckets = []
+
+  if (timestampedLines >= 2 && durationMs >= 1000) {
+    bucketMode = 'time'
+    const n = Math.min(bucketCount, Math.max(4, Math.ceil(durationMs / 1000)))
+    const span = durationMs / n
+    buckets = Array.from({ length: n }, (_, idx) => ({
+      index: idx,
+      startMs: minTs.ms + idx * span,
+      endMs: minTs.ms + (idx + 1) * span,
+      total: 0,
+      errors: 0,
+      warns: 0,
+    }))
+    for (const ev of parsedEvents) {
+      if (!ev.ts) continue
+      const idx = Math.min(n - 1, Math.floor((ev.ts.ms - minTs.ms) / span))
+      buckets[idx].total++
+      if (ev.severity === 'error') buckets[idx].errors++
+      else if (ev.severity === 'warn') buckets[idx].warns++
+    }
+  } else if (parsedEvents.length >= 4) {
+    bucketMode = 'lines'
+    const n = Math.min(bucketCount, parsedEvents.length)
+    const chunkSize = parsedEvents.length / n
+    buckets = Array.from({ length: n }, (_, idx) => {
+      const startIdx = Math.floor(idx * chunkSize)
+      const endIdx = Math.min(parsedEvents.length - 1, Math.floor((idx + 1) * chunkSize) - 1)
+      return {
+        index: idx,
+        startLine: parsedEvents[startIdx]?.lineNumber ?? 1,
+        endLine: parsedEvents[Math.max(startIdx, endIdx)]?.lineNumber ?? 1,
+        total: 0,
+        errors: 0,
+        warns: 0,
+      }
+    })
+    for (let i = 0; i < parsedEvents.length; i++) {
+      const idx = Math.min(n - 1, Math.floor(i / chunkSize))
+      const ev = parsedEvents[i]
+      buckets[idx].total++
+      if (ev.severity === 'error') buckets[idx].errors++
+      else if (ev.severity === 'warn') buckets[idx].warns++
+    }
+  }
+
+  return {
+    totalLines,
+    errorLines,
+    warnLines,
+    infoLines,
+    timestampedLines,
+    firstTimestamp: minTs,
+    lastTimestamp: maxTs,
+    durationMs,
+    firstErrorId,
+    firstError: firstErrorId ? byId[firstErrorId] : null,
+    byId,
+    entries,
+    bucketMode,
+    buckets,
+  }
+}

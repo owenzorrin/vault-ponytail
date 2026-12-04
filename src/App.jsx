@@ -1,8 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { analyze, appliesTo, catalog, logIndex, VAULT_VERSIONS } from './matcher.js'
+import { analyzeTimeline } from './timeline.js'
+import { ACCEPTED_EXTENSIONS, formatBytes, readLogFile } from './fileLoader.js'
 import ResultCard from './components/ResultCard.jsx'
 import NoMatch from './components/NoMatch.jsx'
 import TicketExport from './components/TicketExport.jsx'
+import IncidentTimeline from './components/IncidentTimeline.jsx'
+
+const TEXTAREA_MAX_CHARS = 200_000
 
 const SAMPLE_IDS = [
   'seal-awskms',
@@ -57,7 +62,11 @@ const subsystems = new Set(catalog.entries.map((e) => e.subsystem))
 
 function App() {
   const [input, setInput] = useState('')
-  const [results, setResults] = useState(null)
+  const [uploadedFile, setUploadedFile] = useState(null)
+  const [fileError, setFileError] = useState(null)
+  const [dragActive, setDragActive] = useState(false)
+  const [loadingFile, setLoadingFile] = useState(false)
+  const [allResults, setAllResults] = useState(null)
   const [limit, setLimit] = useState(5)
   const [runId, setRunId] = useState(0)
   const [vaultVersion, setVaultVersion] = useState(() => VAULT_VERSIONS[VAULT_VERSIONS.length - 1] || null)
@@ -65,6 +74,13 @@ function App() {
   const [analyzedInput, setAnalyzedInput] = useState('')
   const [checkedById, setCheckedById] = useState({})
   const analyzedText = useRef(null)
+  const fileInputRef = useRef(null)
+
+  const activeText = uploadedFile?.large ? uploadedFile.text : input
+  const results = useMemo(
+    () => (allResults ? allResults.slice(0, limit) : null),
+    [allResults, limit],
+  )
 
   const applicableSamples = useMemo(
     () => SAMPLES.filter((s) => appliesTo(s, vaultVersion)),
@@ -83,16 +99,58 @@ function App() {
     [applicableSamples, effectiveSampleFilter],
   )
 
-  const lineCount = useMemo(() => input.split('\n').filter((l) => l.trim()).length, [input])
+  const lineCount = useMemo(() => activeText.split('\n').filter((l) => l.trim()).length, [activeText])
 
-  const run = (text = input, n = limit, fresh = true, ver = vaultVersion) => {
-    setResults(analyze(text, { limit: n, vaultVersion: ver }))
+  const timeline = useMemo(
+    () => (allResults !== null && analyzedInput ? analyzeTimeline(analyzedInput, allResults) : null),
+    [analyzedInput, allResults],
+  )
+  const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
+
+  const run = (text = activeText, fresh = true, ver = vaultVersion) => {
+    setAllResults(analyze(text, { limit: Infinity, vaultVersion: ver }))
     setAnalyzedInput(text)
     if (fresh || text !== analyzedText.current) {
       setRunId((id) => id + 1)
       setCheckedById({})
     }
     analyzedText.current = text
+  }
+
+  const clearAll = () => {
+    setInput('')
+    setUploadedFile(null)
+    setFileError(null)
+    setAllResults(null)
+    setAnalyzedInput('')
+    setCheckedById({})
+    analyzedText.current = null
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const handleFile = async (file) => {
+    if (!file) return
+    setFileError(null)
+    setLoadingFile(true)
+    try {
+      const loaded = await readLogFile(file)
+      const large = loaded.text.length > TEXTAREA_MAX_CHARS
+      setUploadedFile({
+        name: loaded.name,
+        size: loaded.size,
+        gzip: loaded.gzip,
+        truncated: loaded.truncated,
+        large,
+        text: large ? loaded.text : null,
+      })
+      setInput(large ? '' : loaded.text)
+      run(loaded.text, true, vaultVersion)
+    } catch (err) {
+      setFileError(err?.message || 'Could not read log file.')
+    } finally {
+      setLoadingFile(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
   }
 
   const toggleStep = (cardId, stepIndex) => {
@@ -104,8 +162,24 @@ function App() {
   }
 
   const loadSample = (sample) => {
+    setUploadedFile(null)
+    setFileError(null)
     setInput(sample.text)
     run(sample.text)
+  }
+
+  const scrollToCard = (cardId) => {
+    const idx = allResults ? allResults.findIndex((r) => r.entry.id === cardId) : -1
+    if (idx >= limit) {
+      setLimit(Math.max(10, idx + 1))
+      setTimeout(() => {
+        const el = document.getElementById(`card-${cardId}`)
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 0)
+      return
+    }
+    const el = document.getElementById(`card-${cardId}`)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -118,7 +192,7 @@ function App() {
           </svg>
           <div>
             <h1>Vault Ponytail</h1>
-            <p className="tagline">Paste Vault log errors. Find out whether to look inside Vault or outside it.</p>
+            <p className="tagline">Paste or drop Vault logs. Find out whether to look inside Vault or outside it.</p>
           </div>
         </div>
         <div className="catalog-stats">
@@ -127,39 +201,95 @@ function App() {
       </header>
 
       <main className="main">
-        <section className="input-panel">
-          <label htmlFor="log-input" className="panel-title">Vault log output</label>
-          <textarea
-            id="log-input"
-            className="log-input"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run()
-            }}
-            placeholder={'2024-05-01T10:00:00.000Z [ERROR] core: failed to unseal: error="..."\n\nPaste one or many lines from the Vault server log, journalctl, or CLI/API error output.'}
-            spellCheck={false}
-          />
+        <section
+          className={`input-panel ${dragActive ? 'drag-active' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setDragActive(true) }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragActive(false) }}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragActive(false)
+            const file = e.dataTransfer?.files?.[0]
+            if (file) handleFile(file)
+          }}
+        >
+          <div className="input-header">
+            <label htmlFor="log-input" className="panel-title">Vault log output</label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={ACCEPTED_EXTENSIONS.join(',')}
+              style={{ display: 'none' }}
+              onChange={(e) => handleFile(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className="upload-btn"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={loadingFile}
+              title="Upload or drag & drop a .log, .txt, .json, or .gz file (processed locally in your browser)"
+            >
+              {loadingFile ? 'Reading...' : 'Upload .log / .gz'}
+            </button>
+          </div>
+
+          {fileError && <div className="file-error" role="alert">{fileError}</div>}
+
+          {uploadedFile && (
+            <div className="file-pill">
+              <span>
+                <strong>{uploadedFile.name}</strong> ({formatBytes(uploadedFile.size)}
+                {uploadedFile.gzip ? ', gzip' : ''}
+                {uploadedFile.truncated ? ', first 10 MB' : ''})
+              </span>
+              <button type="button" className="file-pill-clear" onClick={clearAll} title="Remove file">
+                ✕
+              </button>
+            </div>
+          )}
+
+          {uploadedFile?.large ? (
+            <div className="large-file-box">
+              <p>
+                Loaded <strong>{uploadedFile.name}</strong> ({lineCount.toLocaleString()} lines).
+              </p>
+              <p>
+                Raw text editor is paused for large files to keep the browser fast. Drop another file or click Clear to paste text.
+              </p>
+            </div>
+          ) : (
+            <textarea
+              id="log-input"
+              className="log-input"
+              value={input}
+              onChange={(e) => { setInput(e.target.value); if (uploadedFile) setUploadedFile(null) }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run()
+              }}
+              placeholder={'2024-05-01T10:00:00.000Z [ERROR] core: failed to unseal: error="..."\n\nPaste lines from Vault logs, journalctl, or CLI/API errors — or drag & drop a .log / .txt / .gz file here.'}
+              spellCheck={false}
+            />
+          )}
+
           <div className="input-actions">
-            <button className="analyze-btn" onClick={() => run()} disabled={!input.trim()}>
+            <button className="analyze-btn" onClick={() => run()} disabled={!activeText.trim()}>
               Analyze
             </button>
             <label className="limit">
               Vault
-              <select value={vaultVersion || ''} onChange={(e) => { const ver = e.target.value; setVaultVersion(ver); if (results) run(input, limit, false, ver) }}>
+              <select value={vaultVersion || ''} onChange={(e) => { const ver = e.target.value; setVaultVersion(ver); if (allResults) run(activeText, false, ver) }}>
                 {VAULT_VERSIONS.map((v) => <option key={v} value={v}>{v}.x</option>)}
               </select>
             </label>
             <label className="limit">
               Show top
-              <select value={limit} onChange={(e) => { const n = Number(e.target.value); setLimit(n); if (results) run(input, n, false) }}>
-                {[3, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+              <select value={limit} onChange={(e) => { const n = Number(e.target.value); setLimit(n); if (allResults && activeText !== analyzedText.current) run(activeText, false) }}>
+                {[3, 5, 10, ...(limit > 10 ? [limit] : [])].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
-            <button className="clear-btn" onClick={() => { setInput(''); setResults(null); setAnalyzedInput(''); setCheckedById({}); analyzedText.current = null }} disabled={!input}>
+            <button className="clear-btn" onClick={clearAll} disabled={!activeText && !uploadedFile}>
               Clear
             </button>
-            <span className="hint">{lineCount} line{lineCount === 1 ? '' : 's'} &middot; Ctrl/Cmd+Enter</span>
+            <span className="hint">{lineCount.toLocaleString()} line{lineCount === 1 ? '' : 's'} &middot; Ctrl/Cmd+Enter</span>
           </div>
           <div className="samples">
             <div className="samples-header">
@@ -204,6 +334,15 @@ function App() {
               results={results}
               vaultVersion={vaultVersion}
               checkedById={checkedById}
+              timeline={timeline}
+              fileName={uploadedFile?.name || null}
+            />
+          )}
+          {results && timeline && (uploadedFile || timeline.totalLines >= 2) && (
+            <IncidentTimeline
+              timeline={timeline}
+              uploadedFile={uploadedFile}
+              onSelectError={scrollToCard}
             />
           )}
           {results && results.length === 0 && (
@@ -225,6 +364,9 @@ function App() {
                   defaultOpen={i === 0}
                   checkedSteps={checkedById[r.entry.id]}
                   onToggleStep={(stepIdx) => toggleStep(r.entry.id, stepIdx)}
+                  timelineStat={timeline?.byId?.[r.entry.id]}
+                  showFirstBadge={results.length > 1}
+                  spansMultipleDays={spansMultipleDays}
                 />
               ))}
             </>

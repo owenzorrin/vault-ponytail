@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Checklist from './Checklist.jsx'
 import { rankArticles } from '../articles.js'
+import { formatShortTime } from '../timeline.js'
 
 const LOCATION_LABEL = { internal: 'Internal', external: 'External', both: 'Both' }
 const LOCATION_HINT = {
@@ -9,7 +10,7 @@ const LOCATION_HINT = {
   both: 'Could be Vault itself or a dependency; check both columns.',
 }
 
-function ResultCard({ result, rank, defaultOpen, checkedSteps, onToggleStep }) {
+function ResultCard({ result, rank, defaultOpen, checkedSteps, onToggleStep, timelineStat, showFirstBadge = false, spansMultipleDays = false }) {
   const { entry, confidence, matchedLines } = result
   const [open, setOpen] = useState(defaultOpen)
   const articles = useMemo(
@@ -18,7 +19,7 @@ function ResultCard({ result, rank, defaultOpen, checkedSteps, onToggleStep }) {
   )
 
   return (
-    <article className={`result-card loc-border-${entry.location}`}>
+    <article id={`card-${entry.id}`} className={`result-card loc-border-${entry.location}`}>
       <header className="card-header">
         <span className="rank">#{rank}</span>
         <span className={`badge subsystem-${entry.subsystem}`}>{entry.subsystem}</span>
@@ -31,6 +32,16 @@ function ResultCard({ result, rank, defaultOpen, checkedSteps, onToggleStep }) {
         <span className={`loc loc-${entry.location}`} title={LOCATION_HINT[entry.location]}>
           {LOCATION_LABEL[entry.location]}
         </span>
+        {showFirstBadge && timelineStat?.isFirstInCascade && (
+          <span className="badge first-cascade-badge" title="Earliest matched error in this log — likely root cause before downstream errors">
+            First in cascade
+          </span>
+        )}
+        {timelineStat && timelineStat.count > 1 && (
+          <span className="badge count-badge" title={`Matched ${timelineStat.count.toLocaleString()} lines in this log`}>
+            ×{timelineStat.count.toLocaleString()}
+          </span>
+        )}
         {entry.versions && (
           <span className="badge version" title="This error only exists in these Vault versions">
             v{entry.versions.since ? `≥${entry.versions.since}` : ''}{entry.versions.until ? `–${entry.versions.until}` : ''}
@@ -44,6 +55,20 @@ function ResultCard({ result, rank, defaultOpen, checkedSteps, onToggleStep }) {
       </header>
 
       <p className="summary">{entry.summary}</p>
+
+      {timelineStat && (timelineStat.firstTimestamp || timelineStat.firstLine) && (
+        <div className="occurrence-meta">
+          {timelineStat.firstTimestamp && (
+            <span>First seen: <strong>{formatShortTime(timelineStat.firstTimestamp, spansMultipleDays)}</strong></span>
+          )}
+          {timelineStat.lastTimestamp && timelineStat.firstTimestamp && timelineStat.lastTimestamp.ms > timelineStat.firstTimestamp.ms && (
+            <span>Last seen: <strong>{formatShortTime(timelineStat.lastTimestamp, spansMultipleDays)}</strong></span>
+          )}
+          {timelineStat.firstLine && (
+            <span>Line <strong>{timelineStat.firstLine.toLocaleString()}</strong></span>
+          )}
+        </div>
+      )}
 
       {matchedLines.length === 0 && (
         <div className="matched">

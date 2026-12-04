@@ -322,9 +322,31 @@ function subsystemFromModule(mod) {
   return hit ? hit[1] : null
 }
 
+const LEADING_TS_PREFIX_RE =
+  /^(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+\S+?(?:\[\d+\])?:\s*|\[?\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?\s+(?:(?!\[?(?:ERROR|ERR|FATAL|PANIC|CRIT|WARN|WARNING|INFO|DEBUG|TRACE)\b\]?)\S+\s+\S+?(?:\[\d+\])?:\s*)?)+/
+
 const ERROR_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
+const BARE_ERROR_PREFIX_RE = /^(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
 const WARN_LINE_RE = /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
+const BARE_WARN_PREFIX_RE = /^(?:WARN|WARNING)\s+/
 const INFO_DEBUG_LINE_RE = /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
+const BARE_INFO_PREFIX_RE = /^(?:INFO|DEBUG|TRACE)\s+/
+
+function stripLeadingTimestamp(raw) {
+  return stripAnsi(String(raw ?? '')).trim().replace(LEADING_TS_PREFIX_RE, '')
+}
+function isErrorLine(raw) {
+  const clean = stripAnsi(String(raw ?? '')).trim()
+  return ERROR_LINE_RE.test(clean) || BARE_ERROR_PREFIX_RE.test(stripLeadingTimestamp(clean))
+}
+function isWarnLine(raw) {
+  const clean = stripAnsi(String(raw ?? '')).trim()
+  return WARN_LINE_RE.test(clean) || BARE_WARN_PREFIX_RE.test(stripLeadingTimestamp(clean))
+}
+function isInfoDebugLine(raw) {
+  const clean = stripAnsi(String(raw ?? '')).trim()
+  return INFO_DEBUG_LINE_RE.test(clean) || BARE_INFO_PREFIX_RE.test(stripLeadingTimestamp(clean))
+}
 
 export function inferLogContext(text) {
   const rawLines = String(text ?? '')
@@ -335,9 +357,9 @@ export function inferLogContext(text) {
   // Check ERROR/FATAL lines first, then WARN, then unleveled, then INFO/DEBUG
   // so warnings or startup INFO lines never override a fatal/error line.
   const priority = (raw) => {
-    if (ERROR_LINE_RE.test(raw)) return 0
-    if (WARN_LINE_RE.test(raw)) return 1
-    if (INFO_DEBUG_LINE_RE.test(raw)) return 3
+    if (isErrorLine(raw)) return 0
+    if (isWarnLine(raw)) return 1
+    if (isInfoDebugLine(raw)) return 3
     return 2
   }
   const ordered = [...rawLines].sort((a, b) => priority(a.raw) - priority(b.raw))
@@ -368,17 +390,61 @@ export function inferLogContext(text) {
 export const VAULT_VERSIONS = defaultCatalog.vault_versions || []
 
 export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 0.3, vaultVersion = null, includeAutoIndex = true } = {}) {
-  const lines = normalize(text)
+  const rawLines = String(text ?? '').split(/\r?\n/)
+  const lines = []
+  const uniqueSet = new Set()
+  const uniqueLines = []
+  const highPriorityNorm = new Set()
+  const nonInfoIndices = []
+
+  for (const raw of rawLines) {
+    const norm = normalizeLine(raw)
+    if (!norm) continue
+    const idx = lines.length
+    lines.push(norm)
+    if (!uniqueSet.has(norm)) {
+      uniqueSet.add(norm)
+      uniqueLines.push(norm)
+    }
+    if (isErrorLine(raw) || isWarnLine(raw)) {
+      highPriorityNorm.add(norm)
+      nonInfoIndices.push(idx)
+    } else if (!isInfoDebugLine(raw)) {
+      nonInfoIndices.push(idx)
+    }
+  }
   if (lines.length === 0) return []
-  const inputTokens = new Set(tokenize(lines.join(' ')))
-  const blocks = windows(lines)
+
+  const inputTokens = new Set(tokenize(uniqueLines.slice(0, 4000).join(' ')))
+  // Multi-line CLI/API errors span consecutive lines. On large logs, build consecutive
+  // windows around non-INFO/DEBUG lines (deduped by window text) so repeated chatter
+  // never crowds out multiline diagnoses later in the file.
+  let blocks
+  if (lines.length <= 1500) {
+    blocks = windows(lines)
+  } else {
+    const blockSet = new Set()
+    const addWindowAt = (start) => {
+      if (start < 0 || start >= lines.length - 1 || blockSet.size >= 1500) return
+      blockSet.add(lines.slice(start, start + WINDOW).join(' '))
+    }
+    for (const idx of nonInfoIndices) {
+      addWindowAt(idx - 1)
+      addWindowAt(idx)
+      if (blockSet.size >= 1500) break
+    }
+    for (let i = 0; i < Math.min(lines.length - 1, 500) && blockSet.size < 1500; i++) {
+      addWindowAt(i)
+    }
+    blocks = [...blockSet]
+  }
 
   const allCompiled = compile(catalog)
   const tier1CoveredLines = new Set()
   const tier1Results = []
 
   for (const c of allCompiled) {
-    const scored = scoreEntry(c, lines, blocks, inputTokens)
+    const scored = scoreEntry(c, uniqueLines, blocks, inputTokens)
     if (scored.regexHits > 0) {
       for (const ml of scored.matchedLines) tier1CoveredLines.add(ml)
     }
@@ -389,8 +455,14 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
 
   let combined = tier1Results
   if (includeAutoIndex && catalog === defaultCatalog) {
-    const unmatchedLines = lines.filter((l) => !tier1CoveredLines.has(l))
-    const tier2Results = matchTier2(lines, unmatchedLines).filter((r) => r.score >= minScore)
+    let unmatchedLines = uniqueLines.filter((l) => !tier1CoveredLines.has(l))
+    if (unmatchedLines.length > 1500) {
+      // On very large logs, prioritize ERROR/WARN lines so they are never crowded out by INFO chatter.
+      const prioritized = unmatchedLines.filter((l) => highPriorityNorm.has(l))
+      const rest = unmatchedLines.filter((l) => !highPriorityNorm.has(l))
+      unmatchedLines = [...prioritized, ...rest].slice(0, 1500)
+    }
+    const tier2Results = matchTier2(uniqueLines, unmatchedLines).filter((r) => r.score >= minScore)
     if (tier2Results.length > 0) combined = [...tier1Results, ...tier2Results]
   }
 
