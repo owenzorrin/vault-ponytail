@@ -225,4 +225,27 @@ describe('buildTicketMarkdown with timeline & large logs', () => {
     expect(perm.firstLine).toBeGreaterThanOrEqual(3)
     expect(perm.firstLine).not.toBe(1)
   })
+
+  it('does not treat INFO messages mentioning ERROR as errors, preserves context after quoted PEM header, and counts back-to-back multiline errors', () => {
+    expect(classifySeverity('2024-05-01T10:00:00Z [INFO] core: set log level to ERROR for debugging')).toBe('info')
+
+    const quotedPem = [
+      '2024-05-01T10:00:00Z [ERROR] pki: expected "-----BEGIN PRIVATE KEY-----" header in payload',
+      '2024-05-01T10:00:01Z [INFO] core: follow-up diagnostic context line',
+    ].join('\n')
+    const { markdown } = buildTicketMarkdown({ rawInput: quotedPem, results: [], redact: true })
+    expect(markdown).toContain('[REDACTED_PRIVATE_KEY]')
+    expect(markdown).toContain('follow-up diagnostic context line')
+
+    const backToBack = [
+      '2024-05-01T09:00:00Z [INFO] core: booting',
+      'Code: 403. Errors:',
+      '* permission denied',
+      'Code: 403. Errors:',
+      '* permission denied',
+    ].join('\n')
+    const bbResults = analyze(backToBack, { limit: 5 })
+    const bbTl = analyzeTimeline(backToBack, bbResults)
+    expect(bbTl.byId['token-permission-denied'].count).toBe(2)
+  })
 })
