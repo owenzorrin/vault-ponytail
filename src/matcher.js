@@ -322,21 +322,30 @@ function subsystemFromModule(mod) {
   return hit ? hit[1] : null
 }
 
-const ERROR_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
-const BARE_ERROR_RE = /(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
-const WARN_LINE_RE = /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
-const BARE_WARN_RE = /(?:^|\s)(?:WARN|WARNING)\s+/
-const INFO_DEBUG_LINE_RE = /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
-const BARE_INFO_RE = /(?:^|\s)(?:INFO|DEBUG|TRACE)\s+/
+const LEADING_TS_PREFIX_RE =
+  /^(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+\S+?(?:\[\d+\])?:\s*|\[?\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?\s*)+/
 
+const ERROR_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
+const BARE_ERROR_PREFIX_RE = /^(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
+const WARN_LINE_RE = /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
+const BARE_WARN_PREFIX_RE = /^(?:WARN|WARNING)\s+/
+const INFO_DEBUG_LINE_RE = /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
+const BARE_INFO_PREFIX_RE = /^(?:INFO|DEBUG|TRACE)\s+/
+
+function stripLeadingTimestamp(raw) {
+  return stripAnsi(String(raw ?? '')).trim().replace(LEADING_TS_PREFIX_RE, '')
+}
 function isErrorLine(raw) {
-  return ERROR_LINE_RE.test(raw) || BARE_ERROR_RE.test(raw)
+  const clean = stripAnsi(String(raw ?? '')).trim()
+  return ERROR_LINE_RE.test(clean) || BARE_ERROR_PREFIX_RE.test(stripLeadingTimestamp(clean))
 }
 function isWarnLine(raw) {
-  return WARN_LINE_RE.test(raw) || BARE_WARN_RE.test(raw)
+  const clean = stripAnsi(String(raw ?? '')).trim()
+  return WARN_LINE_RE.test(clean) || BARE_WARN_PREFIX_RE.test(stripLeadingTimestamp(clean))
 }
 function isInfoDebugLine(raw) {
-  return INFO_DEBUG_LINE_RE.test(raw) || BARE_INFO_RE.test(raw)
+  const clean = stripAnsi(String(raw ?? '')).trim()
+  return INFO_DEBUG_LINE_RE.test(clean) || BARE_INFO_PREFIX_RE.test(stripLeadingTimestamp(clean))
 }
 
 export function inferLogContext(text) {

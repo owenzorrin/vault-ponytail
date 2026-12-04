@@ -12,15 +12,18 @@ const MONTHS = {
   Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
 }
 
+const LEADING_TS_PREFIX_RE =
+  /^(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+\S+?(?:\[\d+\])?:\s*|\[?\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]?\s*)+/
+
 const ERROR_RE =
   /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
-const BARE_ERROR_RE = /(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
+const BARE_ERROR_PREFIX_RE = /^(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
 const WARN_RE =
   /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
-const BARE_WARN_RE = /(?:^|\s)(?:WARN|WARNING)\s+/
+const BARE_WARN_PREFIX_RE = /^(?:WARN|WARNING)\s+/
 const INFO_RE =
   /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
-const BARE_INFO_RE = /(?:^|\s)(?:INFO|DEBUG|TRACE)\s+/
+const BARE_INFO_PREFIX_RE = /^(?:INFO|DEBUG|TRACE)\s+/
 
 /**
  * Extract a timestamp from a raw Vault / journald / syslog / JSON log line.
@@ -70,10 +73,11 @@ export function extractTimestamp(rawLine, refYear = new Date().getUTCFullYear())
 }
 
 export function classifySeverity(rawLine) {
-  const clean = stripAnsi(String(rawLine ?? ''))
-  if (ERROR_RE.test(clean) || BARE_ERROR_RE.test(clean)) return 'error'
-  if (WARN_RE.test(clean) || BARE_WARN_RE.test(clean)) return 'warn'
-  if (INFO_RE.test(clean) || BARE_INFO_RE.test(clean)) return 'info'
+  const clean = stripAnsi(String(rawLine ?? '')).trim()
+  const afterTs = clean.replace(LEADING_TS_PREFIX_RE, '')
+  if (ERROR_RE.test(clean) || BARE_ERROR_PREFIX_RE.test(afterTs)) return 'error'
+  if (WARN_RE.test(clean) || BARE_WARN_PREFIX_RE.test(afterTs)) return 'warn'
+  if (INFO_RE.test(clean) || BARE_INFO_PREFIX_RE.test(afterTs)) return 'info'
   return 'other'
 }
 
