@@ -121,15 +121,29 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
     title: r.entry.title,
     subsystem: r.entry.subsystem,
     location: r.entry.location,
+    isTier2: r.entry.tier === 2,
     rankIdx,
     regexes: compileResultPatterns(r),
     matchedLines: r.matchedLines || [],
+    matchedLineSet: new Set(r.matchedLines || []),
     count: 0,
     firstLine: null,
     lastLine: null,
     firstTimestamp: null,
     lastTimestamp: null,
   }))
+  const tier1Results = compiledResults.filter((cr) => !cr.isTier2)
+  const tier2Results = compiledResults.filter((cr) => cr.isTier2)
+
+  const recordHit = (cr, lineNumber, ts) => {
+    cr.count++
+    if (cr.firstLine === null) cr.firstLine = lineNumber
+    cr.lastLine = lineNumber
+    if (ts) {
+      if (!cr.firstTimestamp || ts.ms < cr.firstTimestamp.ms) cr.firstTimestamp = ts
+      if (!cr.lastTimestamp || ts.ms > cr.lastTimestamp.ms) cr.lastTimestamp = ts
+    }
+  }
 
   let totalLines = 0
   let errorLines = 0
@@ -162,16 +176,20 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
 
     if (compiledResults.length > 0) {
       const norm = normalizeLine(raw)
-      for (const cr of compiledResults) {
+      let tier1Matched = false
+      for (const cr of tier1Results) {
         if (cr.regexes.some((re) => re.test(norm))) {
-          cr.count++
-          if (cr.firstLine === null) cr.firstLine = lineNumber
-          cr.lastLine = lineNumber
-          if (ts) {
-            if (!cr.firstTimestamp || ts.ms < cr.firstTimestamp.ms) cr.firstTimestamp = ts
-            if (!cr.lastTimestamp || ts.ms > cr.lastTimestamp.ms) cr.lastTimestamp = ts
-          }
+          recordHit(cr, lineNumber, ts)
+          tier1Matched = true
         }
+      }
+      if (!tier1Matched && tier2Results.length > 0) {
+        // Mirror matcher.js: Tier 2 only counts lines not covered by Tier 1,
+        // and assigns each line to at most one Tier 2 template.
+        const assigned =
+          tier2Results.find((cr) => cr.matchedLineSet.has(norm)) ||
+          tier2Results.find((cr) => cr.regexes.some((re) => re.test(norm)))
+        if (assigned) recordHit(assigned, lineNumber, ts)
       }
     }
   }
