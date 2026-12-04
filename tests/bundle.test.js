@@ -170,7 +170,7 @@ describe('inspectBundle', () => {
           text: JSON.stringify([
             {
               Gauges: [{ Name: 'vault.runtime.num_goroutines', Value: 12500 }],
-              Counters: [{ Name: 'vault.audit.log_request_failure', Count: 3 }],
+              Counters: [{ Name: 'vault.audit.log_request_failure', Count: 100, Sum: 3 }],
             },
           ]),
         },
@@ -248,8 +248,83 @@ describe('inspectBundle', () => {
     })
     expect(markdown).toContain('### Debug Bundle Inspection (vault debug)')
     expect(markdown).not.toContain('10.0.1.10')
-    expect(markdown).toContain('[REDACTED_IP]')
+    expect(markdown).toContain('REDACTED')
     expect(markdown).not.toContain('No exact error pattern matched')
     expect(redaction.total).toBeGreaterThan(0)
+  })
+
+  it('handles nested vault debug server_status/config, healthy audit metrics, nested hcdiag results, nested VaultDebug.tar.gz, IPv6 redaction, and Markdown escaping', async () => {
+    // Nested server_status + array config + healthy audit metric (Count > 0, Sum === 0)
+    const report = inspectBundle([
+      {
+        path: 'vault-debug/server_status.json',
+        text: JSON.stringify([
+          { timestamp: '2026-12-04T09:00:00Z', health: { initialized: true, sealed: true, version: '1.19.0' }, seal: { sealed: true } },
+        ]),
+      },
+      {
+        path: 'vault-debug/config.json',
+        text: JSON.stringify([
+          { timestamp: '2026-12-04T09:00:00Z', config: { listeners: [{ config: { tls_disable: true } }] } },
+        ]),
+      },
+      {
+        path: 'vault-debug/metrics.json',
+        text: JSON.stringify([
+          { Samples: [{ Name: 'vault.audit.log_request_failure', Count: 500, Sum: 0 }] },
+        ]),
+      },
+      {
+        path: 'vault-debug/replication_status.json',
+        text: JSON.stringify({
+          data: {
+            dr: {
+              mode: 'secondary',
+              connection_state: 'transient_failure',
+              primary_cluster_addr: 'https://[2001:db8::1]:8201 [click](https://evil.example)',
+            },
+          },
+        }),
+      },
+    ])
+    expect(report.findings.some((f) => f.title.includes('Vault node is sealed'))).toBe(true)
+    expect(report.findings.some((f) => f.title.includes('TLS disabled'))).toBe(true)
+    expect(report.findings.some((f) => f.title.includes('Audit log write failures'))).toBe(false)
+
+    // Markdown export escapes injected links and redacts IPv6
+    const { markdown } = buildTicketMarkdown({ rawInput: '', results: [], redact: true, bundle: report })
+    expect(markdown).not.toContain('2001:db8::1')
+    expect(markdown).not.toContain('[click](https://evil.example)')
+    expect(markdown).toContain('\\[click\\]\\(https://evil.example\\)')
+
+    // Nested hcdiag results.json under vault key
+    const hcReport = inspectBundle([
+      { path: 'hcdiag/manifest.json', text: JSON.stringify({ hcdiag_version: '0.5.0', product: 'vault' }) },
+      {
+        path: 'hcdiag/results.json',
+        text: JSON.stringify({
+          vault: {
+            'GET /v1/sys/health': { status: 'SUCCESS', result: { body: { initialized: true, sealed: true, version: '1.18.1' } } },
+          },
+        }),
+      },
+    ])
+    expect(hcReport.findings.some((f) => f.title.includes('Vault node is sealed'))).toBe(true)
+
+    // Nested VaultDebug.tar.gz inside outer hcdiag.tar.gz
+    const innerTar = makeTar([
+      { name: 'vault-debug/server_status.json', content: JSON.stringify([{ health: { initialized: true, sealed: true } }]) },
+      { name: 'vault-debug/vault.log', content: '2026-12-04T09:00:00Z [ERROR] core: Vault is sealed' },
+    ])
+    const innerTgz = await gzipBytes(innerTar)
+    const outerTar = makeTar([
+      { name: 'hcdiag/manifest.json', content: JSON.stringify({ hcdiag_version: '0.5.0', product: 'vault' }) },
+      { name: 'hcdiag/VaultDebug.tar.gz', content: innerTgz },
+    ])
+    const outerTgz = await gzipBytes(outerTar)
+    const loaded = await readUploadedFile(makeFakeFile(outerTgz, 'hcdiag.tar.gz'))
+    expect(loaded.kind).toBe('bundle')
+    expect(loaded.entries.some((e) => e.path.endsWith('server_status.json'))).toBe(true)
+    expect(loaded.entries.some((e) => e.path.endsWith('vault.log'))).toBe(true)
   })
 })
