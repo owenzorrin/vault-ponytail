@@ -148,6 +148,8 @@ function App() {
     setSelectedBundleLog(logEntry.path)
     setUploadedFile({
       ...meta,
+      archiveTruncated: Boolean(meta.archiveTruncated ?? meta.truncated),
+      truncated: Boolean((meta.archiveTruncated ?? meta.truncated) || logEntry.truncated),
       large,
       text: large ? logEntry.text : null,
     })
@@ -218,7 +220,8 @@ function App() {
       name: uploadedFile?.name || bundleReport.summary.bundleName,
       size: uploadedFile?.size || 0,
       gzip: Boolean(uploadedFile?.gzip),
-      truncated: Boolean(uploadedFile?.truncated),
+      truncated: Boolean(uploadedFile?.archiveTruncated),
+      archiveTruncated: Boolean(uploadedFile?.archiveTruncated),
       isBundle: true,
     })
   }
