@@ -177,7 +177,7 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
     }
 
     const norm = compiledResults.length > 0 ? normalizeLine(raw) : ''
-    parsedEvents.push({ lineNumber, severity, ts, norm: parsedEvents.length < 1500 ? norm : '' })
+    parsedEvents.push({ lineNumber, severity, ts, norm })
 
     if (compiledResults.length > 0) {
       let tier1Matched = false
@@ -198,10 +198,10 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
     }
   }
 
-  // Locate multi-line window matches accurately against consecutive normalized lines
+  // Locate multi-line window matches accurately across the full log
   // instead of inventing line 1 / last line as their location.
   const WINDOW = 6
-  const windowLimit = Math.min(parsedEvents.length, 1500)
+  const windowLimit = parsedEvents.length
   for (const cr of compiledResults) {
     if (cr.count === 0 && cr.matchedLines.length > 0) {
       for (let i = 0; i < windowLimit - 1; i++) {
