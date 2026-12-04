@@ -128,10 +128,12 @@ export function parseTar(bytes, { maxTextBytes = MAX_TEXT_ENTRY_BYTES } = {}) {
     const prefix = readString(bytes, offset + 345, 155)
 
     const size = paxNext?.size !== undefined ? Number(paxNext.size) : sizeField
+    if (!Number.isFinite(size) || size < 0 || size > MAX_TAR_BYTES) break
     const dataStart = offset + BLOCK_SIZE
     const dataEnd = Math.min(bytes.length, dataStart + size)
     const paddedSize = Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE
     const nextOffset = dataStart + paddedSize
+    if (nextOffset <= offset) break
 
     // PAX extended header for next entry
     if (typeFlag === 120 /* 'x' */) {
