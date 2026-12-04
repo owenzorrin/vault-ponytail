@@ -98,13 +98,35 @@ function classifyJsonArtifact(name, parsed) {
   return null
 }
 
-function extractFromHcdiagResults(resultsObj, artifacts, logEntries) {
-  if (!resultsObj || typeof resultsObj !== 'object') return
-  for (const [key, entry] of Object.entries(resultsObj)) {
-    if (!entry || typeof entry !== 'object') continue
-    const lowerKey = key.toLowerCase()
-    const payload = entry.result ?? entry.output ?? entry.data
+function unwrapHcdiagPayload(entry) {
+  if (!entry || typeof entry !== 'object') return null
+  let payload = entry.result ?? entry.output ?? entry.data
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    // hcdiag HTTP runners may wrap response under { response, body, data, result }
+    if ('body' in payload) payload = payload.body
+    else if ('response' in payload && typeof payload.response === 'object') payload = payload.response
+  }
+  if (typeof payload === 'string') {
+    const parsed = safeParseJson(payload)
+    if (parsed) return parsed
+  }
+  return payload
+}
 
+function extractFromHcdiagResults(resultsObj, artifacts, logEntries, depth = 0) {
+  if (!resultsObj || typeof resultsObj !== 'object' || Array.isArray(resultsObj) || depth > 3) return
+  for (const [key, entry] of Object.entries(resultsObj)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const lowerKey = key.toLowerCase()
+
+    // hcdiag nests runners under product/section keys like "vault" or "host"
+    const hasRunnerEnvelope = 'result' in entry || 'output' in entry || 'status' in entry || 'error' in entry
+    if (!hasRunnerEnvelope) {
+      extractFromHcdiagResults(entry, artifacts, logEntries, depth + 1)
+      continue
+    }
+
+    const payload = unwrapHcdiagPayload(entry)
     if (typeof payload === 'string' && payload.trim().length > 0) {
       if (lowerKey.includes('journal') || lowerKey.includes('log')) {
         logEntries.push({ path: `hcdiag:${key}`, text: payload, size: payload.length })
