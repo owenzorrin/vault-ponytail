@@ -66,7 +66,7 @@ function App() {
   const [fileError, setFileError] = useState(null)
   const [dragActive, setDragActive] = useState(false)
   const [loadingFile, setLoadingFile] = useState(false)
-  const [results, setResults] = useState(null)
+  const [allResults, setAllResults] = useState(null)
   const [limit, setLimit] = useState(5)
   const [runId, setRunId] = useState(0)
   const [vaultVersion, setVaultVersion] = useState(() => VAULT_VERSIONS[VAULT_VERSIONS.length - 1] || null)
@@ -77,6 +77,10 @@ function App() {
   const fileInputRef = useRef(null)
 
   const activeText = uploadedFile?.large ? uploadedFile.text : input
+  const results = useMemo(
+    () => (allResults ? allResults.slice(0, limit) : null),
+    [allResults, limit],
+  )
 
   const applicableSamples = useMemo(
     () => SAMPLES.filter((s) => appliesTo(s, vaultVersion)),
@@ -98,13 +102,13 @@ function App() {
   const lineCount = useMemo(() => activeText.split('\n').filter((l) => l.trim()).length, [activeText])
 
   const timeline = useMemo(
-    () => (results !== null && analyzedInput ? analyzeTimeline(analyzedInput, results) : null),
-    [analyzedInput, results],
+    () => (allResults !== null && analyzedInput ? analyzeTimeline(analyzedInput, allResults) : null),
+    [analyzedInput, allResults],
   )
   const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
 
-  const run = (text = activeText, n = limit, fresh = true, ver = vaultVersion) => {
-    setResults(analyze(text, { limit: n, vaultVersion: ver }))
+  const run = (text = activeText, fresh = true, ver = vaultVersion) => {
+    setAllResults(analyze(text, { limit: Infinity, vaultVersion: ver }))
     setAnalyzedInput(text)
     if (fresh || text !== analyzedText.current) {
       setRunId((id) => id + 1)
@@ -117,7 +121,7 @@ function App() {
     setInput('')
     setUploadedFile(null)
     setFileError(null)
-    setResults(null)
+    setAllResults(null)
     setAnalyzedInput('')
     setCheckedById({})
     analyzedText.current = null
@@ -140,7 +144,7 @@ function App() {
         text: large ? loaded.text : null,
       })
       setInput(large ? '' : loaded.text)
-      run(loaded.text, limit, true, vaultVersion)
+      run(loaded.text, true, vaultVersion)
     } catch (err) {
       setFileError(err?.message || 'Could not read log file.')
     } finally {
@@ -165,6 +169,15 @@ function App() {
   }
 
   const scrollToCard = (cardId) => {
+    const idx = allResults ? allResults.findIndex((r) => r.entry.id === cardId) : -1
+    if (idx >= limit) {
+      setLimit(Math.max(10, idx + 1))
+      setTimeout(() => {
+        const el = document.getElementById(`card-${cardId}`)
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 0)
+      return
+    }
     const el = document.getElementById(`card-${cardId}`)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -263,14 +276,14 @@ function App() {
             </button>
             <label className="limit">
               Vault
-              <select value={vaultVersion || ''} onChange={(e) => { const ver = e.target.value; setVaultVersion(ver); if (results) run(activeText, limit, false, ver) }}>
+              <select value={vaultVersion || ''} onChange={(e) => { const ver = e.target.value; setVaultVersion(ver); if (allResults) run(activeText, false, ver) }}>
                 {VAULT_VERSIONS.map((v) => <option key={v} value={v}>{v}.x</option>)}
               </select>
             </label>
             <label className="limit">
               Show top
-              <select value={limit} onChange={(e) => { const n = Number(e.target.value); setLimit(n); if (results) run(activeText, n, false) }}>
-                {[3, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+              <select value={limit} onChange={(e) => { const n = Number(e.target.value); setLimit(n); if (allResults && activeText !== analyzedText.current) run(activeText, false) }}>
+                {[3, 5, 10, ...(limit > 10 ? [limit] : [])].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
             <button className="clear-btn" onClick={clearAll} disabled={!activeText && !uploadedFile}>
