@@ -323,8 +323,21 @@ function subsystemFromModule(mod) {
 }
 
 const ERROR_LINE_RE = /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
+const BARE_ERROR_RE = /(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
 const WARN_LINE_RE = /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
+const BARE_WARN_RE = /(?:^|\s)(?:WARN|WARNING)\s+/
 const INFO_DEBUG_LINE_RE = /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
+const BARE_INFO_RE = /(?:^|\s)(?:INFO|DEBUG|TRACE)\s+/
+
+function isErrorLine(raw) {
+  return ERROR_LINE_RE.test(raw) || BARE_ERROR_RE.test(raw)
+}
+function isWarnLine(raw) {
+  return WARN_LINE_RE.test(raw) || BARE_WARN_RE.test(raw)
+}
+function isInfoDebugLine(raw) {
+  return INFO_DEBUG_LINE_RE.test(raw) || BARE_INFO_RE.test(raw)
+}
 
 export function inferLogContext(text) {
   const rawLines = String(text ?? '')
@@ -335,9 +348,9 @@ export function inferLogContext(text) {
   // Check ERROR/FATAL lines first, then WARN, then unleveled, then INFO/DEBUG
   // so warnings or startup INFO lines never override a fatal/error line.
   const priority = (raw) => {
-    if (ERROR_LINE_RE.test(raw)) return 0
-    if (WARN_LINE_RE.test(raw)) return 1
-    if (INFO_DEBUG_LINE_RE.test(raw)) return 3
+    if (isErrorLine(raw)) return 0
+    if (isWarnLine(raw)) return 1
+    if (isInfoDebugLine(raw)) return 3
     return 2
   }
   const ordered = [...rawLines].sort((a, b) => priority(a.raw) - priority(b.raw))
@@ -382,7 +395,7 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
       uniqueSet.add(norm)
       uniqueLines.push(norm)
     }
-    if (ERROR_LINE_RE.test(raw) || WARN_LINE_RE.test(raw)) {
+    if (isErrorLine(raw) || isWarnLine(raw)) {
       highPriorityNorm.add(norm)
     }
   }

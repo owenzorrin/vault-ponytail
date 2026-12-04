@@ -14,10 +14,13 @@ const MONTHS = {
 
 const ERROR_RE =
   /(?:\[(?:ERROR|ERR|FATAL|PANIC|CRIT)\]|(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:error|err|fatal|panic|crit)\b)/i
+const BARE_ERROR_RE = /(?:^|\s)(?:ERROR|ERR|FATAL|PANIC|CRIT)\s+/
 const WARN_RE =
   /(?:\[(?:WARN|WARNING)\]|(?:^|\s)(?:WARN|WARNING):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:warn|warning)\b)/i
+const BARE_WARN_RE = /(?:^|\s)(?:WARN|WARNING)\s+/
 const INFO_RE =
   /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
+const BARE_INFO_RE = /(?:^|\s)(?:INFO|DEBUG|TRACE)\s+/
 
 /**
  * Extract a timestamp from a raw Vault / journald / syslog / JSON log line.
@@ -68,9 +71,9 @@ export function extractTimestamp(rawLine, refYear = new Date().getUTCFullYear())
 
 export function classifySeverity(rawLine) {
   const clean = stripAnsi(String(rawLine ?? ''))
-  if (ERROR_RE.test(clean)) return 'error'
-  if (WARN_RE.test(clean)) return 'warn'
-  if (INFO_RE.test(clean)) return 'info'
+  if (ERROR_RE.test(clean) || BARE_ERROR_RE.test(clean)) return 'error'
+  if (WARN_RE.test(clean) || BARE_WARN_RE.test(clean)) return 'warn'
+  if (INFO_RE.test(clean) || BARE_INFO_RE.test(clean)) return 'info'
   return 'other'
 }
 
