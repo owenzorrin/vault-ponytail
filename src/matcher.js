@@ -389,8 +389,8 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
   if (lines.length === 0) return []
 
   const inputTokens = new Set(tokenize(uniqueLines.slice(0, 4000).join(' ')))
-  // Multi-line CLI/API errors span a few consecutive lines; cap windows on huge server logs.
-  const blocks = windows(uniqueLines.length <= 1500 ? lines.slice(0, 1500) : uniqueLines.slice(0, 1000))
+  // Multi-line CLI/API errors span consecutive lines; always slice original lines (never deduplicated) so distant lines cannot form false windows.
+  const blocks = windows(lines.slice(0, 1500))
 
   const allCompiled = compile(catalog)
   const tier1CoveredLines = new Set()
