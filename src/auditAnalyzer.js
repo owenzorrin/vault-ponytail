@@ -197,12 +197,12 @@ export function mergeMatchResults(listA = [], listB = []) {
 }
 
 function matchAuditErrorGroups(errorGroups, { vaultVersion = null } = {}) {
-  const seenErrors = new Set()
+  const seenKeys = new Set()
   const perGroupHits = []
   for (const g of errorGroups.slice(0, 20)) {
-    const key = `${g.category}\0${g.error}`
-    if (seenErrors.has(key)) continue
-    seenErrors.add(key)
+    const key = `${g.path}\0${g.error}`
+    if (seenKeys.has(key)) continue
+    seenKeys.add(key)
     const singleLine = `[ERROR] core: ${g.error}: request_path=${g.path}`
     const hits = analyze(singleLine, { limit: 2, vaultVersion })
     if (hits.length > 0) perGroupHits.push(...hits)
@@ -384,12 +384,12 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
     (a, b) => b.count - a.count || (a.firstMs ?? Infinity) - (b.firstMs ?? Infinity) || a.path.localeCompare(b.path),
   )
 
-  // Match top 15 unique error strings to Vault Ponytail playbooks
+  // Match top 20 unique (path, error) groups to Vault Ponytail playbooks
   const playbookCache = new Map()
   const matchPlaybook = (grp) => {
-    const cacheKey = `${grp.category}\0${grp.error}`
+    const cacheKey = `${grp.path}\0${grp.error}`
     if (playbookCache.has(cacheKey)) return playbookCache.get(cacheKey)
-    if (playbookCache.size >= 15) return null
+    if (playbookCache.size >= 20) return null
     const synthetic = `[ERROR] core: ${grp.error} request_path=${grp.path}`
     const hits = analyze(synthetic, { limit: 1, vaultVersion })
     const hit = hits[0]
