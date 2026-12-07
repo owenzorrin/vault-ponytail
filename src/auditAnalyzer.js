@@ -161,6 +161,12 @@ function countMaxInWindow(timestamps, windowMs = BURST_WINDOW_MS) {
   return maxCount
 }
 
+function matchRankBucket(r) {
+  if (!r?.entry?.tier && (r?.regexHits || 0) > 0) return 2
+  if (r?.entry?.tier === 2) return 1
+  return 0
+}
+
 export function mergeMatchResults(listA = [], listB = []) {
   const byId = new Map()
   for (const r of [...listA, ...listB]) {
@@ -170,7 +176,11 @@ export function mergeMatchResults(listA = [], listB = []) {
       byId.set(r.entry.id, { ...r, matchedLines: [...(r.matchedLines || [])] })
     } else {
       const mergedLines = [...new Set([...existing.matchedLines, ...(r.matchedLines || [])])].slice(0, 6)
-      if ((r.score ?? r.confidence ?? 0) > (existing.score ?? existing.confidence ?? 0)) {
+      const better =
+        matchRankBucket(r) > matchRankBucket(existing) ||
+        (matchRankBucket(r) === matchRankBucket(existing) &&
+          (r.score ?? r.confidence ?? 0) > (existing.score ?? existing.confidence ?? 0))
+      if (better) {
         byId.set(r.entry.id, { ...r, matchedLines: mergedLines })
       } else {
         existing.matchedLines = mergedLines
@@ -179,8 +189,9 @@ export function mergeMatchResults(listA = [], listB = []) {
   }
   return [...byId.values()].sort(
     (a, b) =>
-      (a.entry.tier || 1) - (b.entry.tier || 1) ||
+      matchRankBucket(b) - matchRankBucket(a) ||
       (b.score ?? b.confidence ?? 0) - (a.score ?? a.confidence ?? 0) ||
+      (b.regexHits ?? 0) - (a.regexHits ?? 0) ||
       (b.confidence ?? 0) - (a.confidence ?? 0),
   )
 }
