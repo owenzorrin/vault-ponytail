@@ -18,18 +18,18 @@ const CATEGORY_RULES = [
     command: 'vault status',
   },
   {
-    key: 'overload',
-    label: 'WAL / write overload',
-    severity: 'critical',
-    re: /\b(?:overloaded|try again later|write controller)\b/i,
-    command: 'vault read -format=raw sys/metrics format=prometheus',
-  },
-  {
     key: 'quota',
     label: 'Rate limit / quota',
     severity: 'warning',
     re: /\b(?:rate limit|quota exceeded|too many requests|lease count quota)\b/i,
     command: 'vault list sys/quotas/rate-limit',
+  },
+  {
+    key: 'overload',
+    label: 'WAL / write overload',
+    severity: 'critical',
+    re: /\b(?:overloaded|write controller|wal.*overload)\b/i,
+    command: 'vault read -format=raw sys/metrics format=prometheus',
   },
   {
     key: 'permission_denied',
