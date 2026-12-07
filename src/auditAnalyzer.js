@@ -386,7 +386,7 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
     alerts.push({
       severity: 'critical',
       category: 'lockout',
-      title: `User lockout ${lockoutCount >= 3 ? 'burst' : 'detected'} (${lockoutCount} event${lockoutCount === 1 ? '' : 's'})`,
+      title: `User lockout ${peak >= 3 ? 'burst' : 'detected'} (${lockoutCount} event${lockoutCount === 1 ? '' : 's'})`,
       detail: `Failed logins triggered Vault user lockout on ${topLockout.path}${topLockout.topIps[0] ? ` (top client ${topLockout.topIps[0].key})` : ''}${peak >= 3 ? `, peaking at ${peak} within 5m` : ''}.`,
       command: 'vault read sys/locked-users',
       playbookId: topLockout.playbook?.id || 'auth-user-locked-out',
@@ -412,9 +412,9 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
     const permGroups = errorGroups.filter((g) => g.category === 'permission_denied')
     const topPerm = permGroups[0]
     alerts.push({
-      severity: permCount >= 5 || permPeak >= 5 ? 'critical' : 'warning',
+      severity: permPeak >= 5 ? 'critical' : 'warning',
       category: 'permission_denied',
-      title: `403 / Permission denied ${permCount >= 3 ? 'burst' : 'errors'} (${permCount} event${permCount === 1 ? '' : 's'})`,
+      title: `403 / Permission denied ${permPeak >= 3 ? 'burst' : 'errors'} (${permCount} event${permCount === 1 ? '' : 's'})`,
       detail: `Top denied path: ${topPerm.path} (×${topPerm.count}, principal: ${topPerm.topPrincipals[0]?.key || 'unauthenticated'}, top client: ${topPerm.topIps[0]?.key || 'unknown'})${permPeak >= 3 ? ` — ${permPeak} within 5m` : ''}.`,
       command: `vault token capabilities -- ${shellQuoteArg(topPerm.path)}`,
       playbookId: topPerm.playbook?.id || 'token-permission-denied',
@@ -440,7 +440,7 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
     const topQuota = errorGroups.find((g) => g.category === 'quota')
     const peak = countMaxInWindow(categoryTimestamps.get('quota'))
     alerts.push({
-      severity: quotaCount >= 5 ? 'critical' : 'warning',
+      severity: peak >= 5 ? 'critical' : 'warning',
       category: 'quota',
       title: `Rate-limit / quota throttling (${quotaCount} event${quotaCount === 1 ? '' : 's'})`,
       detail: `Requests hit quota limits on ${topQuota.path}${topQuota.topIps[0] ? ` (top client ${topQuota.topIps[0].key})` : ''}${peak >= 3 ? ` — ${peak} within 5m` : ''}.`,
@@ -454,9 +454,9 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
   if (authFailCount >= 3) {
     const topAuth = errorGroups.find((g) => g.category === 'auth_failure')
     alerts.push({
-      severity: authFailCount >= 10 || authPeak >= 10 ? 'critical' : 'warning',
+      severity: authPeak >= 10 ? 'critical' : 'warning',
       category: 'auth_failure',
-      title: `Authentication failure spike (${authFailCount} event${authFailCount === 1 ? '' : 's'})`,
+      title: `Authentication failure ${authPeak >= 3 ? 'spike' : 'errors'} (${authFailCount} event${authFailCount === 1 ? '' : 's'})`,
       detail: `Repeated auth failures on ${topAuth.path} ("${topAuth.error}"), top client ${topAuth.topIps[0]?.key || 'unknown'}${authPeak >= 3 ? ` — ${authPeak} within 5m` : ''}.`,
       command: 'vault auth list -detailed',
       playbookId: topAuth.playbook?.id || null,
