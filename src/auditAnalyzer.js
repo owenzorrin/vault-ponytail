@@ -228,11 +228,15 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
   const eventsById = new Map()
   const standaloneErrors = []
   const nonAuditLines = []
+  const nonAuditLineNumbers = []
 
   for (let i = 0; i < lines.length; i++) {
     const obj = extractJsonObject(lines[i])
     if (!isVaultAuditEntry(obj)) {
-      if (lines[i].trim()) nonAuditLines.push(lines[i])
+      if (lines[i].trim()) {
+        nonAuditLines.push(lines[i])
+        nonAuditLineNumbers.push(i + 1)
+      }
       continue
     }
 
@@ -557,6 +561,7 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
     categoryCounts: Object.fromEntries(byCategory.entries()),
     matchedResults,
     nonAuditText: nonAuditLines.join('\n'),
+    nonAuditLineNumbers,
   }
 }
 

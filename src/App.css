@@ -315,7 +315,7 @@ body {
 .bundle-findings { display: flex; flex-direction: column; gap: 8px; }
 .bundle-finding {
   border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 6px;
-  padding: 9px 12px; background: #fff;
+  padding: 9px 12px; background: #fff; min-width: 0;
 }
 .bundle-sev-critical { border-left-color: #dc2626; background: #fff8f8; }
 .bundle-sev-warning { border-left-color: #f59e0b; background: #fffdf5; }
@@ -330,13 +330,17 @@ body {
 .sev-warning { background: #f59e0b; color: #fff; }
 .sev-info { background: #e6f2ff; color: #1b4f9c; }
 .sev-ok { background: #e0f2ec; color: #0a5c45; }
-.bundle-finding-title { font-size: 13px; color: var(--ink); }
-.bundle-finding-detail { font-size: 12.5px; color: #3b3d45; line-height: 1.45; }
+.bundle-finding-title { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.bundle-finding-detail { font-size: 12.5px; color: #3b3d45; line-height: 1.45; overflow-wrap: anywhere; }
 .bundle-cmd {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
   margin-top: 6px; padding: 5px 8px; background: #f4f5f7; border-radius: 4px;
-  font-family: var(--mono); font-size: 12px; color: var(--ink);
+  font-family: var(--mono); font-size: 12px; color: var(--ink); max-width: 100%;
 }
+.bundle-cmd code {
+  flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-word;
+}
+.bundle-cmd .copy-btn { flex-shrink: 0; }
 .bundle-empty { font-size: 13px; color: var(--muted); line-height: 1.5; }
 
 .bundle-logs-bar {
