@@ -134,6 +134,13 @@ function topEntries(map, limit = 8) {
     .map(([key, count]) => ({ key, count }))
 }
 
+function shellQuoteArg(value) {
+  const clean = String(value ?? '').replace(/[\r\n\0]/g, '')
+  if (!clean) return "''"
+  if (/^[A-Za-z0-9._/@:+-]+$/.test(clean) && !clean.startsWith('-')) return clean
+  return `'${clean.replace(/'/g, "'\\''")}'`
+}
+
 function countMaxInWindow(timestamps, windowMs = BURST_WINDOW_MS) {
   if (!timestamps || timestamps.length === 0) return 0
   const sorted = [...timestamps].sort((a, b) => a - b)
@@ -402,7 +409,7 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
       category: 'permission_denied',
       title: `403 / Permission denied ${permCount >= 3 ? 'burst' : 'errors'} (${permCount} event${permCount === 1 ? '' : 's'})`,
       detail: `Top denied path: ${topPerm.path} (×${topPerm.count}, principal: ${topPerm.topPrincipals[0]?.key || 'unauthenticated'}, top client: ${topPerm.topIps[0]?.key || 'unknown'})${permPeak >= 3 ? ` — ${permPeak} within 5m` : ''}.`,
-      command: `vault token capabilities ${topPerm.path}`,
+      command: `vault token capabilities -- ${shellQuoteArg(topPerm.path)}`,
       playbookId: topPerm.playbook?.id || 'token-permission-denied',
     })
   }
