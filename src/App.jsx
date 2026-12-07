@@ -108,9 +108,10 @@ function App() {
 
   const lineCount = useMemo(() => activeText.split('\n').filter((l) => l.trim()).length, [activeText])
 
+  const timelineInput = auditReport ? auditReport.nonAuditText : analyzedInput
   const timeline = useMemo(
-    () => (allResults !== null && analyzedInput ? analyzeTimeline(analyzedInput, allResults) : null),
-    [analyzedInput, allResults],
+    () => (allResults !== null && timelineInput ? analyzeTimeline(timelineInput, allResults) : null),
+    [timelineInput, allResults],
   )
   const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
 
