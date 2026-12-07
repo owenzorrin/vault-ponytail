@@ -3,7 +3,7 @@ import { analyze, appliesTo, catalog, logIndex, VAULT_VERSIONS } from './matcher
 import { analyzeTimeline } from './timeline.js'
 import { ACCEPTED_EXTENSIONS, formatBytes, readUploadedFile } from './fileLoader.js'
 import { buildSampleDebugBundle, inspectBundle, tryInspectStandaloneJson } from './bundleInspector.js'
-import { analyzeAuditLog, buildSampleAuditLog } from './auditAnalyzer.js'
+import { analyzeAuditLog, buildSampleAuditLog, mergeMatchResults } from './auditAnalyzer.js'
 import ResultCard from './components/ResultCard.jsx'
 import NoMatch from './components/NoMatch.jsx'
 import TicketExport from './components/TicketExport.jsx'
@@ -122,11 +122,13 @@ function App() {
   const run = (text = activeText, fresh = true, ver = vaultVersion) => {
     const audit = analyzeAuditLog(text, { vaultVersion: ver })
     setAuditReport(audit)
-    if (audit && audit.errorCount === 0) {
-      setAllResults([])
+    if (audit) {
+      const serverMatches = audit.nonAuditText
+        ? analyze(audit.nonAuditText, { limit: Infinity, vaultVersion: ver })
+        : []
+      setAllResults(mergeMatchResults(serverMatches, audit.matchedResults))
     } else {
-      const matchTarget = audit && audit.matcherInput ? audit.matcherInput : text
-      setAllResults(analyze(matchTarget, { limit: Infinity, vaultVersion: ver }))
+      setAllResults(analyze(text, { limit: Infinity, vaultVersion: ver }))
     }
     setAnalyzedInput(text)
     if (fresh || text !== analyzedText.current) {
@@ -479,14 +481,14 @@ function App() {
               availableCardIds={availableCardIds}
             />
           )}
-          {results && timeline && !auditReport && (uploadedFile || timeline.totalLines >= 2) && (
+          {results && timeline && (!auditReport || auditReport.nonAuditText) && (uploadedFile || timeline.totalLines >= 2) && (
             <IncidentTimeline
               timeline={timeline}
               uploadedFile={uploadedFile}
               onSelectError={scrollToCard}
             />
           )}
-          {results && results.length === 0 && !(auditReport && auditReport.errorCount === 0) && (
+          {results && results.length === 0 && !(auditReport && auditReport.errorCount === 0 && !auditReport.nonAuditText) && (
             <NoMatch
               key={runId}
               input={analyzedInput}
