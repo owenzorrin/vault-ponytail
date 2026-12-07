@@ -3,11 +3,13 @@ import { analyze, appliesTo, catalog, logIndex, VAULT_VERSIONS } from './matcher
 import { analyzeTimeline } from './timeline.js'
 import { ACCEPTED_EXTENSIONS, formatBytes, readUploadedFile } from './fileLoader.js'
 import { buildSampleDebugBundle, inspectBundle, tryInspectStandaloneJson } from './bundleInspector.js'
+import { analyzeAuditLog, buildSampleAuditLog, mergeMatchResults } from './auditAnalyzer.js'
 import ResultCard from './components/ResultCard.jsx'
 import NoMatch from './components/NoMatch.jsx'
 import TicketExport from './components/TicketExport.jsx'
 import IncidentTimeline from './components/IncidentTimeline.jsx'
 import BundleInspector from './components/BundleInspector.jsx'
+import AuditTriage from './components/AuditTriage.jsx'
 
 const TEXTAREA_MAX_CHARS = 200_000
 
@@ -67,6 +69,7 @@ function App() {
   const [uploadedFile, setUploadedFile] = useState(null)
   const [bundleReport, setBundleReport] = useState(null)
   const [selectedBundleLog, setSelectedBundleLog] = useState(null)
+  const [auditReport, setAuditReport] = useState(null)
   const [fileError, setFileError] = useState(null)
   const [dragActive, setDragActive] = useState(false)
   const [loadingFile, setLoadingFile] = useState(false)
@@ -105,14 +108,29 @@ function App() {
 
   const lineCount = useMemo(() => activeText.split('\n').filter((l) => l.trim()).length, [activeText])
 
+  const timelineInput = auditReport ? auditReport.nonAuditText : analyzedInput
   const timeline = useMemo(
-    () => (allResults !== null && analyzedInput ? analyzeTimeline(analyzedInput, allResults) : null),
-    [analyzedInput, allResults],
+    () => (allResults !== null && timelineInput ? analyzeTimeline(timelineInput, allResults) : null),
+    [timelineInput, allResults],
   )
   const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
 
+  const availableCardIds = useMemo(
+    () => new Set((allResults || []).map((r) => r.entry.id)),
+    [allResults],
+  )
+
   const run = (text = activeText, fresh = true, ver = vaultVersion) => {
-    setAllResults(analyze(text, { limit: Infinity, vaultVersion: ver }))
+    const audit = analyzeAuditLog(text, { vaultVersion: ver })
+    setAuditReport(audit)
+    if (audit) {
+      const serverMatches = audit.nonAuditText
+        ? analyze(audit.nonAuditText, { limit: Infinity, vaultVersion: ver })
+        : []
+      setAllResults(mergeMatchResults(serverMatches, audit.matchedResults))
+    } else {
+      setAllResults(analyze(text, { limit: Infinity, vaultVersion: ver }))
+    }
     setAnalyzedInput(text)
     if (fresh || text !== analyzedText.current) {
       setRunId((id) => id + 1)
@@ -126,6 +144,7 @@ function App() {
     setUploadedFile(null)
     setBundleReport(null)
     setSelectedBundleLog(null)
+    setAuditReport(null)
     setFileError(null)
     setAllResults(null)
     setAnalyzedInput('')
@@ -137,6 +156,7 @@ function App() {
   const applyBundledLog = (logEntry, meta) => {
     if (!logEntry) {
       setSelectedBundleLog(null)
+      setAuditReport(null)
       setUploadedFile({ ...meta, large: false, text: null })
       setInput('')
       setAllResults(null)
@@ -248,6 +268,16 @@ function App() {
     })
   }
 
+  const loadSampleAudit = () => {
+    setUploadedFile(null)
+    setBundleReport(null)
+    setSelectedBundleLog(null)
+    setFileError(null)
+    const sample = buildSampleAuditLog()
+    setInput(sample)
+    run(sample)
+  }
+
   const loadSample = (sample) => {
     setUploadedFile(null)
     setBundleReport(null)
@@ -354,7 +384,7 @@ function App() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) run()
               }}
-              placeholder={'2024-05-01T10:00:00.000Z [ERROR] core: failed to unseal: error="..."\n\nPaste lines from Vault logs, journalctl, or CLI/API errors — or drag & drop a .log, .gz, vault debug / hcdiag .tar.gz bundle, or server_status.json file here.'}
+              placeholder={'2024-05-01T10:00:00.000Z [ERROR] core: failed to unseal: error="..."\n\nPaste Vault server logs, JSON audit.log lines, journalctl, or CLI/API errors — or drag & drop a .log, .gz, vault debug / hcdiag .tar.gz bundle, or server_status.json file here.'}
               spellCheck={false}
             />
           )}
@@ -400,6 +430,10 @@ function App() {
                 <span className="sample-sub subsystem-bundle">bundle</span>
                 Sample vault debug bundle
               </button>
+              <button type="button" className="sample-btn sample-btn-audit" onClick={loadSampleAudit}>
+                <span className="sample-sub subsystem-audit-sample">audit</span>
+                Sample JSON audit log (403 &amp; lockout)
+              </button>
               {visibleSamples.map((s) => (
                 <button key={s.id} className="sample-btn" onClick={() => loadSample(s)}>
                   <span className={`sample-sub subsystem-${s.subsystem}`}>{s.subsystem}</span>
@@ -422,7 +456,7 @@ function App() {
               </p>
             </div>
           )}
-          {(results || bundleReport) && (
+          {(results || bundleReport || auditReport) && (
             <TicketExport
               rawInput={analyzedInput}
               results={results || []}
@@ -431,6 +465,7 @@ function App() {
               timeline={timeline}
               fileName={uploadedFile?.name || null}
               bundle={bundleReport}
+              audit={auditReport}
             />
           )}
           {bundleReport && (
@@ -440,14 +475,21 @@ function App() {
               onSelectLog={selectBundleLog}
             />
           )}
-          {results && timeline && (uploadedFile || timeline.totalLines >= 2) && (
+          {auditReport && (
+            <AuditTriage
+              audit={auditReport}
+              onSelectPlaybook={scrollToCard}
+              availableCardIds={availableCardIds}
+            />
+          )}
+          {results && timeline && (!auditReport || auditReport.nonAuditText) && (uploadedFile || timeline.totalLines >= 2) && (
             <IncidentTimeline
               timeline={timeline}
               uploadedFile={uploadedFile}
               onSelectError={scrollToCard}
             />
           )}
-          {results && results.length === 0 && (
+          {results && results.length === 0 && !(auditReport && auditReport.errorCount === 0 && !auditReport.nonAuditText) && (
             <NoMatch
               key={runId}
               input={analyzedInput}

@@ -19,6 +19,10 @@ function escapeMarkdownInline(text) {
     .replace(/([\\`*_{}[\]()<>#!|])/g, '\\$1')
 }
 
+function safeInlineCode(text) {
+  return String(text ?? '').replace(/\r?\n+/g, ' ').replace(/`/g, "'")
+}
+
 function formatChecklist(steps, doneFlags = []) {
   return steps.map((s, i) => {
     const mark = doneFlags[i] ? 'x' : ' '
@@ -36,6 +40,7 @@ export function buildTicketMarkdown({
   timeline = null,
   fileName = null,
   bundle = null,
+  audit = null,
 } = {}) {
   const rawStr = String(rawInput ?? '')
   const rawAllLines = rawStr.split(/\r?\n/)
@@ -92,6 +97,52 @@ export function buildTicketMarkdown({
     }
   }
 
+  const auditLines = []
+  if (audit) {
+    auditLines.push('### Vault JSON Audit Log Error Triage')
+    if (audit.errorCount === 0) {
+      auditLines.push(`*Parsed ${audit.totalRequests.toLocaleString()} audit request${audit.totalRequests === 1 ? '' : 's'} with 0 errors.*`)
+      auditLines.push('')
+    } else {
+      if (audit.alerts.length > 0) {
+        auditLines.push('**Burst & anomaly alerts:**')
+        for (const a of audit.alerts) {
+          const tag = a.severity.toUpperCase()
+          const title = escapeMarkdownInline(scrub(a.title, true))
+          const detail = escapeMarkdownInline(scrub(a.detail, true))
+          const cmd = a.command ? ` — \`${safeInlineCode(scrub(a.command, true))}\`` : ''
+          auditLines.push(`- **[${tag}] ${title}:** ${detail}${cmd}`)
+        }
+        auditLines.push('')
+      }
+      if (audit.topIps.length > 0) {
+        const ipList = audit.topIps
+          .slice(0, 5)
+          .map((item) => `\`${safeInlineCode(scrub(item.key, true))}\` (×${item.count.toLocaleString()})`)
+          .join(', ')
+        auditLines.push(`**Top failing client IPs:** ${ipList}`)
+      }
+      if (audit.topPaths.length > 0) {
+        const pathList = audit.topPaths
+          .slice(0, 5)
+          .map((item) => `\`${safeInlineCode(scrub(item.key, true))}\` (×${item.count.toLocaleString()})`)
+          .join(', ')
+        auditLines.push(`**Top failing paths:** ${pathList}`)
+      }
+      auditLines.push('')
+      auditLines.push('**Top error groups:**')
+      for (const g of audit.errorGroups.slice(0, 10)) {
+        const path = safeInlineCode(scrub(g.path, true))
+        const err = escapeMarkdownInline(scrub(g.error, true))
+        const topIp = g.topIps[0] ? safeInlineCode(scrub(g.topIps[0].key, true)) : 'unknown'
+        const principal = g.topPrincipals[0] ? escapeMarkdownInline(scrub(g.topPrincipals[0].key, true)) : 'unauthenticated'
+        const pb = g.playbook ? ` → *${escapeMarkdownInline(g.playbook.title)}*` : ''
+        auditLines.push(`- **×${g.count.toLocaleString()}** \`${path}\` — ${err} (client: \`${topIp}\`, principal: ${principal})${pb}`)
+      }
+      auditLines.push('')
+    }
+  }
+
   const lines = []
   lines.push('## Vault Ponytail Triage Report')
   lines.push('')
@@ -101,6 +152,11 @@ export function buildTicketMarkdown({
   if (bundle) {
     const c = bundle.counts
     lines.push(`- **Bundle:** ${bundle.summary.bundleType} (${c.critical} critical · ${c.warning} warning · ${c.ok} healthy)`)
+  }
+  if (audit) {
+    lines.push(
+      `- **Audit log:** ${audit.totalRequests.toLocaleString()} requests · ${audit.errorCount.toLocaleString()} errors (${audit.uniquePaths.toLocaleString()} paths · ${audit.uniqueIps.toLocaleString()} client IPs)`,
+    )
   }
   lines.push(`- **Vault version:** ${vaultVersion ? `${vaultVersion}.x` : 'All versions'}`)
   lines.push(`- **Matches found:** ${results.length}`)
@@ -138,6 +194,9 @@ export function buildTicketMarkdown({
 
   if (bundleLines.length > 0) {
     lines.push(...bundleLines)
+  }
+  if (auditLines.length > 0) {
+    lines.push(...auditLines)
   }
 
   if (results.length > 0) {
@@ -202,7 +261,7 @@ export function buildTicketMarkdown({
         lines.push('')
       }
     })
-  } else if (!bundle || rawStr.trim()) {
+  } else if ((!bundle || rawStr.trim()) && !(audit && audit.errorCount === 0)) {
     const { subsystem, httpStatus } = inferLogContext(rawInput)
     const steps = (subsystem && SUBSYSTEM_GUIDANCE[subsystem]?.troubleshooting_steps) || GENERIC_TRIAGE
     const articles = rankArticlesForRawLog(rawInput, { subsystem, limit: 5 })
