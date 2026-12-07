@@ -74,6 +74,7 @@ function App() {
   const [dragActive, setDragActive] = useState(false)
   const [loadingFile, setLoadingFile] = useState(false)
   const [allResults, setAllResults] = useState(null)
+  const [serverResults, setServerResults] = useState(null)
   const [limit, setLimit] = useState(5)
   const [runId, setRunId] = useState(0)
   const [vaultVersion, setVaultVersion] = useState(() => VAULT_VERSIONS[VAULT_VERSIONS.length - 1] || null)
@@ -109,9 +110,14 @@ function App() {
   const lineCount = useMemo(() => activeText.split('\n').filter((l) => l.trim()).length, [activeText])
 
   const timelineInput = auditReport ? auditReport.nonAuditText : analyzedInput
+  const timelineResults = auditReport ? (serverResults || []) : (allResults || [])
   const timeline = useMemo(
-    () => (allResults !== null && timelineInput ? analyzeTimeline(timelineInput, allResults) : null),
-    [timelineInput, allResults],
+    () => (allResults !== null && timelineInput
+      ? analyzeTimeline(timelineInput, timelineResults, {
+          lineNumbers: auditReport ? auditReport.nonAuditLineNumbers : null,
+        })
+      : null),
+    [timelineInput, timelineResults, allResults, auditReport],
   )
   const spansMultipleDays = Boolean(timeline && timeline.durationMs >= 24 * 60 * 60 * 1000)
 
@@ -127,8 +133,10 @@ function App() {
       const serverMatches = audit.nonAuditText
         ? analyze(audit.nonAuditText, { limit: Infinity, vaultVersion: ver })
         : []
+      setServerResults(serverMatches)
       setAllResults(mergeMatchResults(serverMatches, audit.matchedResults))
     } else {
+      setServerResults(null)
       setAllResults(analyze(text, { limit: Infinity, vaultVersion: ver }))
     }
     setAnalyzedInput(text)
@@ -147,6 +155,7 @@ function App() {
     setAuditReport(null)
     setFileError(null)
     setAllResults(null)
+    setServerResults(null)
     setAnalyzedInput('')
     setCheckedById({})
     analyzedText.current = null
@@ -160,6 +169,7 @@ function App() {
       setUploadedFile({ ...meta, large: false, text: null })
       setInput('')
       setAllResults(null)
+      setServerResults(null)
       setAnalyzedInput('')
       analyzedText.current = null
       return

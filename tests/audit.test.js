@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeAuditLog, buildSampleAuditLog, isVaultAuditEntry, mergeMatchResults } from '../src/auditAnalyzer.js'
 import { analyze } from '../src/matcher.js'
+import { analyzeTimeline } from '../src/timeline.js'
 import { buildTicketMarkdown } from '../src/exportMarkdown.js'
 
 describe('analyzeAuditLog', () => {
@@ -252,5 +253,53 @@ describe('analyzeAuditLog', () => {
     expect(triageSection).not.toContain('[evil](https://evil.test)')
     expect(triageSection).toContain('\\[click\\]\\(https://evil.test\\)')
     expect(redaction.total).toBeGreaterThan(0)
+  })
+
+  it('preserves original server-log line numbers and excludes audit-only matches from mixed-log timelines', () => {
+    const mixed = [
+      JSON.stringify({
+        time: '2026-12-06T10:00:00Z',
+        type: 'request',
+        request: { id: 'mix-1', operation: 'read', path: 'secret/data/db', remote_address: '10.0.0.10' },
+      }),
+      JSON.stringify({
+        time: '2026-12-06T10:00:00Z',
+        type: 'response',
+        request: { id: 'mix-1', operation: 'read', path: 'secret/data/db', remote_address: '10.0.0.10' },
+        error: 'permission denied',
+      }),
+      JSON.stringify({
+        time: '2026-12-06T10:00:01Z',
+        type: 'request',
+        request: { id: 'mix-2', operation: 'read', path: 'secret/data/db', remote_address: '10.0.0.10' },
+      }),
+      JSON.stringify({
+        time: '2026-12-06T10:00:01Z',
+        type: 'response',
+        request: { id: 'mix-2', operation: 'read', path: 'secret/data/db', remote_address: '10.0.0.10' },
+        error: 'permission denied',
+      }),
+      '2026-12-06T10:00:02Z [ERROR] core: error during forwarded RPC request: error="x509: certificate signed by unknown authority"',
+      '2026-12-06T10:00:03Z [WARN]  storage.raft: heartbeat timeout reached, starting election',
+    ].join('\n')
+
+    const audit = analyzeAuditLog(mixed)
+    expect(audit.totalRequests).toBe(2)
+    expect(audit.errorCount).toBe(2)
+    expect(audit.nonAuditLineNumbers).toEqual([5, 6])
+
+    const serverMatches = analyze(audit.nonAuditText, { limit: Infinity })
+    const timeline = analyzeTimeline(audit.nonAuditText, serverMatches, {
+      lineNumbers: audit.nonAuditLineNumbers,
+    })
+
+    expect(timeline.totalLines).toBe(2)
+    expect(timeline.errorLines).toBe(1)
+    expect(timeline.warnLines).toBe(1)
+    expect(timeline.entries.some((e) => e.id === 'token-permission-denied')).toBe(false)
+    expect(timeline.entries.every((e) => e.firstLine !== null)).toBe(true)
+    expect(timeline.byId['tls-unknown-authority'].firstLine).toBe(5)
+    expect(timeline.byId['raft-heartbeat-election'].firstLine).toBe(6)
+    expect(timeline.firstErrorId).toBe('tls-unknown-authority')
   })
 })

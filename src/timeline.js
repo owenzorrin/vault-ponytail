@@ -118,7 +118,7 @@ export function formatShortTime(ts, includeDate = false) {
  * Analyze line-level timestamps, severity counts, per-result frequency/first-seen,
  * earliest root-cause candidate ("first in cascade"), and activity histogram buckets.
  */
-export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
+export function analyzeTimeline(text, results = [], { bucketCount = 16, lineNumbers = null } = {}) {
   const rawLines = String(text ?? '').split(/\r?\n/)
   const compiledResults = results.map((r, rankIdx) => ({
     id: r.entry.id,
@@ -163,7 +163,7 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16 } = {}) {
     const raw = rawLines[i]
     if (!raw.trim()) continue
     totalLines++
-    const lineNumber = i + 1
+    const lineNumber = lineNumbers ? (lineNumbers[i] ?? (i + 1)) : (i + 1)
     const severity = classifySeverity(raw)
     if (severity === 'error') errorLines++
     else if (severity === 'warn') warnLines++

@@ -95,12 +95,12 @@ function IncidentTimeline({ timeline, uploadedFile, onSelectError }) {
             <span>
               {timeline.bucketMode === 'time'
                 ? formatShortTime(timeline.firstTimestamp, spansMultipleDays)
-                : 'Line 1'}
+                : `Line ${(timeline.buckets[0]?.startLine ?? 1).toLocaleString()}`}
             </span>
             <span>
               {timeline.bucketMode === 'time'
                 ? formatShortTime(timeline.lastTimestamp, spansMultipleDays)
-                : `Line ${timeline.totalLines.toLocaleString()}`}
+                : `Line ${(timeline.buckets[timeline.buckets.length - 1]?.endLine ?? timeline.totalLines).toLocaleString()}`}
             </span>
           </div>
         </div>
@@ -126,7 +126,11 @@ function IncidentTimeline({ timeline, uploadedFile, onSelectError }) {
               </span>
               <span className="freq-count">×{item.count.toLocaleString()}</span>
               <span className="freq-when">
-                {item.firstTimestamp ? formatShortTime(item.firstTimestamp, spansMultipleDays) : `L${item.firstLine}`}
+                {item.firstTimestamp
+                  ? formatShortTime(item.firstTimestamp, spansMultipleDays)
+                  : item.firstLine !== null
+                    ? `L${item.firstLine}`
+                    : '—'}
               </span>
             </button>
           ))}
