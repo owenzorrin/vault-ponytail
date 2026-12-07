@@ -4,6 +4,7 @@ import { formatDuration } from '../timeline.js'
 const CATEGORY_META = {
   lockout: { label: 'Lockout', cls: 'sev-critical' },
   sealed: { label: 'Sealed', cls: 'sev-critical' },
+  overload: { label: 'WAL Overload', cls: 'sev-critical' },
   permission_denied: { label: '403 / Denied', cls: 'sev-warning' },
   quota: { label: 'Quota / 429', cls: 'sev-warning' },
   auth_failure: { label: 'Auth fail', cls: 'sev-warning' },

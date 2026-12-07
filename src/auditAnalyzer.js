@@ -18,10 +18,17 @@ const CATEGORY_RULES = [
     command: 'vault status',
   },
   {
+    key: 'overload',
+    label: 'WAL / write overload',
+    severity: 'critical',
+    re: /\b(?:overloaded|try again later|write controller)\b/i,
+    command: 'vault read -format=raw sys/metrics format=prometheus',
+  },
+  {
     key: 'quota',
     label: 'Rate limit / quota',
     severity: 'warning',
-    re: /\b(?:rate limit|quota exceeded|too many requests|overloaded|lease count quota)\b/i,
+    re: /\b(?:rate limit|quota exceeded|too many requests|lease count quota)\b/i,
     command: 'vault list sys/quotas/rate-limit',
   },
   {
@@ -411,6 +418,20 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
       detail: `Top denied path: ${topPerm.path} (×${topPerm.count}, principal: ${topPerm.topPrincipals[0]?.key || 'unauthenticated'}, top client: ${topPerm.topIps[0]?.key || 'unknown'})${permPeak >= 3 ? ` — ${permPeak} within 5m` : ''}.`,
       command: `vault token capabilities -- ${shellQuoteArg(topPerm.path)}`,
       playbookId: topPerm.playbook?.id || 'token-permission-denied',
+    })
+  }
+
+  const overloadCount = byCategory.get('overload') || 0
+  if (overloadCount > 0) {
+    const topOverload = errorGroups.find((g) => g.category === 'overload')
+    const peak = countMaxInWindow(categoryTimestamps.get('overload'))
+    alerts.push({
+      severity: 'critical',
+      category: 'overload',
+      title: `WAL / write controller overload (${overloadCount} event${overloadCount === 1 ? '' : 's'})`,
+      detail: `Write queue saturation ("${topOverload.error}") on ${topOverload.path}${topOverload.topIps[0] ? ` (top client ${topOverload.topIps[0].key})` : ''}${peak >= 3 ? ` — ${peak} within 5m` : ''}. Check Vault Enterprise WAL/storage write latency.`,
+      command: 'vault read -format=raw sys/metrics format=prometheus',
+      playbookId: topOverload.playbook?.id || 'wal-overloaded',
     })
   }
 
