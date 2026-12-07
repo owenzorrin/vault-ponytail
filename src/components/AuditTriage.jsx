@@ -51,9 +51,9 @@ function AuditTriage({ audit, onSelectPlaybook, availableCardIds }) {
       return (
         g.path.toLowerCase().includes(q) ||
         g.error.toLowerCase().includes(q) ||
-        g.topIps.some((ip) => ip.key.toLowerCase().includes(q)) ||
-        g.topPrincipals.some((p) => p.key.toLowerCase().includes(q)) ||
-        g.namespaces.some((n) => n.key.toLowerCase().includes(q))
+        (g.allIps || g.topIps.map((ip) => ip.key)).some((ip) => ip.toLowerCase().includes(q)) ||
+        (g.allPrincipals || g.topPrincipals.map((p) => p.key)).some((p) => p.toLowerCase().includes(q)) ||
+        (g.allNamespaces || g.namespaces.map((n) => n.key)).some((n) => n.toLowerCase().includes(q))
       )
     })
   }, [audit, query, effectiveCat])
