@@ -197,6 +197,24 @@ describe('analyzeAuditLog', () => {
     const manyIpsReport = analyzeAuditLog(manyIpsLog)
     expect(manyIpsReport.errorGroups[0].topIps).toHaveLength(5)
     expect(manyIpsReport.errorGroups[0].allIps).toContain('10.0.0.7')
+
+    // 6. Rate-limit error containing "try again later" stays quota (not WAL overload)
+    const retryQuotaLog = JSON.stringify({
+      time: '2026-12-06T10:00:00Z',
+      type: 'response',
+      request: { id: 'r-quota-retry', operation: 'read', path: 'secret/data/app', remote_address: '10.0.0.8' },
+      error: 'rate limit quota exceeded, try again later',
+    })
+    const retryQuotaReport = analyzeAuditLog(retryQuotaLog)
+    expect(retryQuotaReport.errorGroups[0].category).toBe('quota')
+    expect(retryQuotaReport.alerts.some((a) => a.category === 'overload')).toBe(false)
+
+    // 7. mergeMatchResults ranks exact Tier 2 above fuzzy Tier 1 (matching matcher.js rankBucket)
+    const fuzzyTier1 = { entry: { id: 'fuzzy-t1' }, score: 0.9, regexHits: 0, matchedLines: [] }
+    const exactTier2 = { entry: { id: 'exact-t2', tier: 2 }, score: 0.65, regexHits: 1, matchedLines: ['a'] }
+    const exactTier1 = { entry: { id: 'exact-t1' }, score: 0.6, regexHits: 1, matchedLines: ['b'] }
+    const ordered = mergeMatchResults([fuzzyTier1], [exactTier2, exactTier1]).map((r) => r.entry.id)
+    expect(ordered).toEqual(['exact-t1', 'exact-t2', 'fuzzy-t1'])
   })
 
   it('redacts IPv4/IPv6 addresses and escapes Markdown injection in ticket export', () => {
