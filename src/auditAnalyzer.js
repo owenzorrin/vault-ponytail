@@ -161,6 +161,44 @@ function countMaxInWindow(timestamps, windowMs = BURST_WINDOW_MS) {
   return maxCount
 }
 
+export function mergeMatchResults(listA = [], listB = []) {
+  const byId = new Map()
+  for (const r of [...listA, ...listB]) {
+    if (!r?.entry?.id) continue
+    const existing = byId.get(r.entry.id)
+    if (!existing) {
+      byId.set(r.entry.id, { ...r, matchedLines: [...(r.matchedLines || [])] })
+    } else {
+      const mergedLines = [...new Set([...existing.matchedLines, ...(r.matchedLines || [])])].slice(0, 6)
+      if ((r.score ?? r.confidence ?? 0) > (existing.score ?? existing.confidence ?? 0)) {
+        byId.set(r.entry.id, { ...r, matchedLines: mergedLines })
+      } else {
+        existing.matchedLines = mergedLines
+      }
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) =>
+      (a.entry.tier || 1) - (b.entry.tier || 1) ||
+      (b.score ?? b.confidence ?? 0) - (a.score ?? a.confidence ?? 0) ||
+      (b.confidence ?? 0) - (a.confidence ?? 0),
+  )
+}
+
+function matchAuditErrorGroups(errorGroups, { vaultVersion = null } = {}) {
+  const seenErrors = new Set()
+  const perGroupHits = []
+  for (const g of errorGroups.slice(0, 20)) {
+    const key = `${g.category}\0${g.error}`
+    if (seenErrors.has(key)) continue
+    seenErrors.add(key)
+    const singleLine = `[ERROR] core: ${g.error}: request_path=${g.path}`
+    const hits = analyze(singleLine, { limit: 2, vaultVersion })
+    if (hits.length > 0) perGroupHits.push(...hits)
+  }
+  return mergeMatchResults(perGroupHits)
+}
+
 /**
  * Analyze raw text to detect and triage Vault JSON audit logs.
  * Returns null if the input does not contain Vault JSON audit log entries.
@@ -482,11 +520,8 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
     }
   }
 
-  // Synthetic error text so the main matcher can surface ranked playbooks for the audit errors
-  const matcherInput = errorGroups
-    .slice(0, 20)
-    .map((g) => `[ERROR] core: ${g.error}: request_path=${g.path}`)
-    .join('\n')
+  // Match each unique audit error group independently so unrelated errors cannot combine across sliding windows
+  const matchedResults = matchAuditErrorGroups(errorGroups, { vaultVersion })
 
   return {
     auditLines,
@@ -505,7 +540,7 @@ export function analyzeAuditLog(rawText, { vaultVersion = null } = {}) {
     topPrincipals: topPrincipalsList,
     topNamespaces: topNamespacesList,
     categoryCounts: Object.fromEntries(byCategory.entries()),
-    matcherInput,
+    matchedResults,
   }
 }
 
