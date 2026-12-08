@@ -85,7 +85,7 @@ function compileResultPatterns(result) {
   const { entry } = result
   if (entry.tier === 2) {
     return entry.patterns.map((msg) => {
-      const parts = msg.split(FORMAT_VERB_RE)
+      const parts = normalizeLine(msg).split(FORMAT_VERB_RE)
       const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')
       return new RegExp(escaped, 'i')
     })

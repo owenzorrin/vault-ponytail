@@ -1,15 +1,17 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { analyze, appliesTo, catalog, logIndex, VAULT_VERSIONS } from './matcher.js'
 import { analyzeTimeline } from './timeline.js'
 import { ACCEPTED_EXTENSIONS, formatBytes, readUploadedFile } from './fileLoader.js'
 import { buildSampleDebugBundle, inspectBundle, tryInspectStandaloneJson } from './bundleInspector.js'
 import { analyzeAuditLog, buildSampleAuditLog, mergeMatchResults } from './auditAnalyzer.js'
+import { buildExplorerHash, buildPlaybookHash, parseExplorerHash } from './explorer.js'
 import ResultCard from './components/ResultCard.jsx'
 import NoMatch from './components/NoMatch.jsx'
 import TicketExport from './components/TicketExport.jsx'
 import IncidentTimeline from './components/IncidentTimeline.jsx'
 import BundleInspector from './components/BundleInspector.jsx'
 import AuditTriage from './components/AuditTriage.jsx'
+import Explorer from './components/Explorer.jsx'
 
 const TEXTAREA_MAX_CHARS = 200_000
 
@@ -65,6 +67,9 @@ const SAMPLES = [
 const subsystems = new Set(catalog.entries.map((e) => e.subsystem))
 
 function App() {
+  const [nav, setNav] = useState(() =>
+    parseExplorerHash(typeof window !== 'undefined' ? window.location.hash : ''),
+  )
   const [input, setInput] = useState('')
   const [uploadedFile, setUploadedFile] = useState(null)
   const [bundleReport, setBundleReport] = useState(null)
@@ -83,6 +88,52 @@ function App() {
   const [checkedById, setCheckedById] = useState({})
   const analyzedText = useRef(null)
   const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const parsed = parseExplorerHash(window.location.hash)
+      setNav((prev) =>
+        parsed.view === 'playbook' && prev.view === 'explore'
+          ? { ...parsed, tab: prev.tab }
+          : parsed,
+      )
+    }
+    window.addEventListener('hashchange', syncFromHash)
+    window.addEventListener('popstate', syncFromHash)
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash)
+      window.removeEventListener('popstate', syncFromHash)
+    }
+  }, [])
+
+  const goAnalyze = () => {
+    if (window.location.hash) {
+      window.history.pushState(null, '', window.location.pathname + window.location.search)
+    }
+    setNav({ view: 'analyze', playbookId: null, tab: nav.tab || 'playbooks', query: '' })
+  }
+
+  const goExplore = (nextTab = nav.tab || 'playbooks') => {
+    const hash = buildExplorerHash({ tab: nextTab })
+    if (window.location.hash !== hash) window.location.hash = hash
+    setNav({ view: 'explore', playbookId: null, tab: nextTab, query: '' })
+  }
+
+  const openPlaybook = (id) => {
+    const hash = buildPlaybookHash(id)
+    if (window.location.hash !== hash) window.location.hash = hash
+    setNav((prev) => ({ ...prev, view: 'playbook', playbookId: id }))
+  }
+
+  const tryExampleInAnalyzer = (sampleText) => {
+    setUploadedFile(null)
+    setBundleReport(null)
+    setSelectedBundleLog(null)
+    setFileError(null)
+    setInput(sampleText)
+    run(sampleText)
+    goAnalyze()
+  }
 
   const activeText = uploadedFile?.large ? uploadedFile.text : input
   const results = useMemo(
@@ -324,11 +375,44 @@ function App() {
             <p className="tagline">Paste or drop Vault logs. Find out whether to look inside Vault or outside it.</p>
           </div>
         </div>
-        <div className="catalog-stats">
-          {catalog.entries.length} playbooks &middot; {logIndex.entries.length.toLocaleString()} auto-indexed logs &middot; {subsystems.size} subsystems
+        <div className="header-right">
+          <nav className="mode-nav" aria-label="Application mode">
+            <button
+              type="button"
+              className={`mode-btn ${nav.view === 'analyze' ? 'active' : ''}`}
+              onClick={goAnalyze}
+            >
+              Analyze logs
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${nav.view !== 'analyze' ? 'active' : ''}`}
+              onClick={() => goExplore(nav.tab)}
+            >
+              Explore playbooks &amp; KB
+            </button>
+          </nav>
+          <div className="catalog-stats">
+            {catalog.entries.length} playbooks &middot; {logIndex.entries.length.toLocaleString()} auto-indexed logs &middot; {subsystems.size} subsystems
+          </div>
         </div>
       </header>
 
+      {nav.view !== 'analyze' ? (
+        <main className="explorer-main">
+          <Explorer
+            tab={nav.tab}
+            onTabChange={(nextTab) => goExplore(nextTab)}
+            initialQuery={nav.query}
+            selectedPlaybookId={nav.view === 'playbook' ? nav.playbookId : null}
+            onSelectPlaybook={openPlaybook}
+            onBackToList={() => goExplore(nav.tab)}
+            onTryExample={tryExampleInAnalyzer}
+            checkedById={checkedById}
+            onToggleStep={toggleStep}
+          />
+        </main>
+      ) : (
       <main className="main">
         <section
           className={`input-panel ${dragActive ? 'drag-active' : ''}`}
@@ -527,6 +611,7 @@ function App() {
           )}
         </section>
       </main>
+      )}
 
       <footer className="footer">
         Catalog seeded from error strings in{' '}
