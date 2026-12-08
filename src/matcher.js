@@ -231,7 +231,7 @@ export function appliesTo(entry, vaultVersion) {
 const FORMAT_VERB_RE = /%[+\-#0 ]*\d*(?:\.\d+)?[vTtbcdoqxXUeEfFgGspw]/g
 
 function compileTemplate(msg) {
-  const parts = msg.split(FORMAT_VERB_RE)
+  const parts = normalizeLine(msg).split(FORMAT_VERB_RE)
   const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*?')
   const withoutLogger = parts.join('').replace(/^[a-z][\w-]*(?:\.[\w-]+)*:\s*/i, '')
   const staticLen = withoutLogger.replace(/[^a-z0-9]/gi, '').length
