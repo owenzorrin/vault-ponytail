@@ -31,6 +31,7 @@ function CopyLinkButton({ playbookId, label = 'Copy link', className = 'copy-lin
       type="button"
       className={className}
       onClick={handleCopy}
+      onKeyDown={(e) => e.stopPropagation()}
       title={`Copy shareable link (#playbook=${playbookId})`}
     >
       {copied ? 'Copied link' : label}
@@ -398,6 +399,7 @@ function Explorer({
               className={`explorer-card loc-border-${entry.location}`}
               onClick={() => onSelectPlaybook?.(entry.id)}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   onSelectPlaybook?.(entry.id)
@@ -438,6 +440,7 @@ function Explorer({
               className="explorer-list-row"
               onClick={() => onSelectPlaybook?.(rec.id)}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   onSelectPlaybook?.(rec.id)
