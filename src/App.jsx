@@ -90,7 +90,14 @@ function App() {
   const fileInputRef = useRef(null)
 
   useEffect(() => {
-    const syncFromHash = () => setNav(parseExplorerHash(window.location.hash))
+    const syncFromHash = () => {
+      const parsed = parseExplorerHash(window.location.hash)
+      setNav((prev) =>
+        parsed.view === 'playbook' && prev.view === 'explore'
+          ? { ...parsed, tab: prev.tab }
+          : parsed,
+      )
+    }
     window.addEventListener('hashchange', syncFromHash)
     window.addEventListener('popstate', syncFromHash)
     return () => {

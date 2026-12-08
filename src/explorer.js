@@ -226,7 +226,8 @@ export function parseExplorerHash(hash) {
       playbookId = encoded.trim()
     }
     if (playbookId) {
-      return { view: 'playbook', playbookId, tab: 'playbooks', query: '' }
+      const tab = playbookId.startsWith('auto-') ? 'logs' : 'playbooks'
+      return { view: 'playbook', playbookId, tab, query: '' }
     }
   }
 
