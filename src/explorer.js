@@ -63,12 +63,12 @@ export function findPlaybookById(id) {
   return catalogById.get(trimmed) || getTier2EntryById(trimmed) || null
 }
 
+const EDGE_PUNCT_RE = /^[,;:!?'"()[\]{}]+|[,;:!?'"()[\]{}]+$/g
+
 function queryTerms(query) {
   const q = String(query ?? '').trim().toLowerCase()
   if (!q) return { phrase: '', parts: [], terms: [] }
-  const rawParts = q.split(/\s+/).filter(Boolean)
-  const alphaParts = rawParts.filter((p) => /[a-z0-9]/i.test(p))
-  const parts = alphaParts.length > 0 ? alphaParts : rawParts
+  const parts = q.split(/\s+/).filter(Boolean)
   const tok = tokenize(q)
   const terms = [...new Set([...parts, ...tok])]
   return { phrase: q, parts, terms }
@@ -77,10 +77,9 @@ function queryTerms(query) {
 function matchesAllParts(blob, parts) {
   return parts.every((part) => {
     if (blob.includes(part)) return true
-    const stripped = part.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, '')
-    if (stripped && blob.includes(stripped)) return true
-    const subWords = part.match(/[a-z0-9]+/gi)
-    return Boolean(subWords && subWords.length > 1 && subWords.every((w) => blob.includes(w)))
+    if (!/[a-z0-9]/i.test(part)) return false
+    const stripped = part.replace(EDGE_PUNCT_RE, '')
+    return Boolean(stripped && blob.includes(stripped))
   })
 }
 
@@ -194,7 +193,7 @@ export function searchArticles({ query = '', source = 'all', section = 'all' } =
     if (item.titleLower.includes(phrase)) score += 100
     else if (item.searchBlob.includes(phrase)) score += 35
     for (const p of parts) {
-      const clean = p.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, '') || p
+      const clean = p.replace(EDGE_PUNCT_RE, '') || p
       if (item.titleLower.includes(clean)) score += 20
       else if (item.sectionLower.includes(clean)) score += 10
       else score += 5

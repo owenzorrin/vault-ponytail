@@ -45,6 +45,13 @@ describe('Playbook & KB Explorer', () => {
 
     // Trailing/inline punctuation in pasted error phrases should not hide matching playbooks
     expect(searchPlaybooks({ query: 'Unseal failed: invalid key' }).length).toBeGreaterThan(0)
+
+    // Versions, CLI flags, and comparison operators must remain intact
+    expect(searchPlaybooks({ query: '1.20' }).every((e) => JSON.stringify(e).includes('1.20'))).toBe(true)
+    expect(searchPlaybooks({ query: 'vault -v' }).every((e) => JSON.stringify(e).toLowerCase().includes('-v'))).toBe(true)
+    const neq = searchPlaybooks({ query: 'error != null' })
+    expect(neq.length).toBeGreaterThan(0)
+    expect(neq.every((e) => JSON.stringify(e).includes('!='))).toBe(true)
   })
 
   it('searches and filters auto-indexed Vault & Enterprise log templates', () => {
