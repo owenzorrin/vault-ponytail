@@ -65,11 +65,23 @@ export function findPlaybookById(id) {
 
 function queryTerms(query) {
   const q = String(query ?? '').trim().toLowerCase()
-  if (!q) return { phrase: '', terms: [] }
-  const rawTerms = q.split(/\s+/).filter(Boolean)
+  if (!q) return { phrase: '', parts: [], terms: [] }
+  const rawParts = q.split(/\s+/).filter(Boolean)
+  const alphaParts = rawParts.filter((p) => /[a-z0-9]/i.test(p))
+  const parts = alphaParts.length > 0 ? alphaParts : rawParts
   const tok = tokenize(q)
-  const terms = [...new Set([...rawTerms, ...tok])]
-  return { phrase: q, terms }
+  const terms = [...new Set([...parts, ...tok])]
+  return { phrase: q, parts, terms }
+}
+
+function matchesAllParts(blob, parts) {
+  return parts.every((part) => {
+    if (blob.includes(part)) return true
+    const stripped = part.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, '')
+    if (stripped && blob.includes(stripped)) return true
+    const subWords = part.match(/[a-z0-9]+/gi)
+    return Boolean(subWords && subWords.length > 1 && subWords.every((w) => blob.includes(w)))
+  })
 }
 
 /**
@@ -82,7 +94,7 @@ export function searchPlaybooks({
   enterpriseOnly = false,
   vaultVersion = null,
 } = {}) {
-  const { phrase, terms } = queryTerms(query)
+  const { phrase, parts, terms } = queryTerms(query)
   const scored = []
 
   for (const item of indexedPlaybooks) {
@@ -97,8 +109,7 @@ export function searchPlaybooks({
       continue
     }
 
-    const rawParts = phrase.split(/\s+/).filter(Boolean)
-    if (!rawParts.every((p) => item.searchBlob.includes(p))) continue
+    if (!matchesAllParts(item.searchBlob, parts)) continue
 
     let score = 0
     if (item.idLower === phrase) score += 200
@@ -133,8 +144,7 @@ export function searchIndexedLogs({
   level = 'all',
   enterpriseOnly = false,
 } = {}) {
-  const { phrase } = queryTerms(query)
-  const rawParts = phrase ? phrase.split(/\s+/).filter(Boolean) : []
+  const { phrase, parts } = queryTerms(query)
   const scored = []
 
   for (const item of indexedLogSearch) {
@@ -149,7 +159,7 @@ export function searchIndexedLogs({
       continue
     }
 
-    if (!rawParts.every((p) => item.searchBlob.includes(p))) continue
+    if (!matchesAllParts(item.searchBlob, parts)) continue
     let score = 10
     if (item.msgLower.includes(phrase)) score += 60
     if (rec.id.toLowerCase() === phrase) score += 150
@@ -166,8 +176,7 @@ export function searchIndexedLogs({
  * Search and filter IBM Support KB articles and official Vault documentation pages.
  */
 export function searchArticles({ query = '', source = 'all', section = 'all' } = {}) {
-  const { phrase } = queryTerms(query)
-  const rawParts = phrase ? phrase.split(/\s+/).filter(Boolean) : []
+  const { phrase, parts } = queryTerms(query)
   const scored = []
 
   for (const item of indexedArticleSearch) {
@@ -180,13 +189,14 @@ export function searchArticles({ query = '', source = 'all', section = 'all' } =
       continue
     }
 
-    if (!rawParts.every((p) => item.searchBlob.includes(p))) continue
+    if (!matchesAllParts(item.searchBlob, parts)) continue
     let score = 0
     if (item.titleLower.includes(phrase)) score += 100
     else if (item.searchBlob.includes(phrase)) score += 35
-    for (const p of rawParts) {
-      if (item.titleLower.includes(p)) score += 20
-      else if (item.sectionLower.includes(p)) score += 10
+    for (const p of parts) {
+      const clean = p.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, '') || p
+      if (item.titleLower.includes(clean)) score += 20
+      else if (item.sectionLower.includes(clean)) score += 10
       else score += 5
     }
     if (article.source === 'kb') score *= 1.15

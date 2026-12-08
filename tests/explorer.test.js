@@ -42,6 +42,9 @@ describe('Playbook & KB Explorer', () => {
 
     // Multi-word queries must match all terms (cannot bypass with high partial score)
     expect(searchPlaybooks({ query: 'network connection refused ipv6' })).toHaveLength(0)
+
+    // Trailing/inline punctuation in pasted error phrases should not hide matching playbooks
+    expect(searchPlaybooks({ query: 'Unseal failed: invalid key' }).length).toBeGreaterThan(0)
   })
 
   it('searches and filters auto-indexed Vault & Enterprise log templates', () => {
