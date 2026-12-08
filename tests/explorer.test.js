@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { analyze } from '../src/matcher.js'
 import {
   EXPLORER_COUNTS,
   buildExplorerHash,
@@ -38,6 +39,9 @@ describe('Playbook & KB Explorer', () => {
 
     const mlock = searchPlaybooks({ query: 'mlock' })
     expect(mlock.some((e) => e.id === 'seal-mlock')).toBe(true)
+
+    // Multi-word queries must match all terms (cannot bypass with high partial score)
+    expect(searchPlaybooks({ query: 'network connection refused ipv6' })).toHaveLength(0)
   })
 
   it('searches and filters auto-indexed Vault & Enterprise log templates', () => {
@@ -124,5 +128,21 @@ describe('Playbook & KB Explorer', () => {
       search: '',
     })
     expect(fullUrl).toBe('https://owenzorrin.github.io/vault-ponytail/#playbook=seal-awskms')
+
+    // Auto-indexed #playbook links default return tab to 'logs'
+    expect(parseExplorerHash('#playbook=auto-audit-enable-audit-mount-failed-3')).toEqual({
+      view: 'playbook',
+      playbookId: 'auto-audit-enable-audit-mount-failed-3',
+      tab: 'logs',
+      query: '',
+    })
+  })
+
+  it('matches WARNING:-prefixed auto-indexed log examples when tried in Analyzer', () => {
+    const entropyRec = searchIndexedLogs({ query: 'Entropy Augmentation' })[0]
+    expect(entropyRec).toBeDefined()
+    const entry = findPlaybookById(entropyRec.id)
+    const hits = analyze(entry.examples[0], { limit: 5 })
+    expect(hits.some((h) => h.entry.id === entry.id)).toBe(true)
   })
 })
