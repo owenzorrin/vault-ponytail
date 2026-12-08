@@ -63,12 +63,15 @@ export function findPlaybookById(id) {
   return catalogById.get(trimmed) || getTier2EntryById(trimmed) || null
 }
 
-const EDGE_PUNCT_RE = /^[,;:!?'"()[\]{}]+|[,;:!?'"()[\]{}]+$/g
+const EDGE_PUNCT_RE = /^[,;:!?'"()[\]{}]+|[,;:!?'"()[\]{}.]+$/g
+const PROSE_DASH_RE = /^[-–—]+$/
 
 function queryTerms(query) {
   const q = String(query ?? '').trim().toLowerCase()
   if (!q) return { phrase: '', parts: [], terms: [] }
-  const parts = q.split(/\s+/).filter(Boolean)
+  const rawParts = q.split(/\s+/).filter(Boolean)
+  const nonDash = rawParts.filter((p) => !PROSE_DASH_RE.test(p))
+  const parts = nonDash.length > 0 ? nonDash : rawParts
   const tok = tokenize(q)
   const terms = [...new Set([...parts, ...tok])]
   return { phrase: q, parts, terms }
