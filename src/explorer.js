@@ -97,28 +97,22 @@ export function searchPlaybooks({
       continue
     }
 
+    const rawParts = phrase.split(/\s+/).filter(Boolean)
+    if (!rawParts.every((p) => item.searchBlob.includes(p))) continue
+
     let score = 0
     if (item.idLower === phrase) score += 200
     else if (item.idLower.includes(phrase)) score += 90
     if (item.titleLower.includes(phrase)) score += 100
     else if (item.searchBlob.includes(phrase)) score += 45
 
-    let matchedTerms = 0
     for (const t of terms) {
       if (item.titleLower.includes(t) || item.idLower.includes(t)) {
         score += 20
-        matchedTerms++
       } else if (item.searchBlob.includes(t)) {
         score += 8
-        matchedTerms++
       }
     }
-
-    // Require all space-separated tokens (or the full phrase) to match so multi-word queries stay precise
-    const rawParts = phrase.split(/\s+/).filter(Boolean)
-    const allRawMatched = rawParts.every((p) => item.searchBlob.includes(p))
-    if (!allRawMatched && score < 45) continue
-    if (matchedTerms === 0 && score === 0) continue
 
     scored.push({ entry, score })
   }
