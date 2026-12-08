@@ -93,24 +93,28 @@ function Explorer({
     setVisibleCount(PAGE_SIZE)
   }
 
+  const availableSubsystems = tab === 'playbooks' ? PLAYBOOK_SUBSYSTEMS : INDEXED_LOG_SUBSYSTEMS
+  const effectiveSubsystem =
+    subsystem === 'all' || availableSubsystems.includes(subsystem) ? subsystem : 'all'
+
   const filteredPlaybooks = useMemo(
     () => (tab === 'playbooks' && !selectedPlaybookId
       ? searchPlaybooks({
           query,
-          subsystem,
+          subsystem: effectiveSubsystem,
           location,
           enterpriseOnly,
           vaultVersion: versionFilter === 'all' ? null : versionFilter,
         })
       : []),
-    [tab, selectedPlaybookId, query, subsystem, location, enterpriseOnly, versionFilter],
+    [tab, selectedPlaybookId, query, effectiveSubsystem, location, enterpriseOnly, versionFilter],
   )
 
   const filteredLogs = useMemo(
     () => (tab === 'logs' && !selectedPlaybookId
-      ? searchIndexedLogs({ query, subsystem, location, level, enterpriseOnly })
+      ? searchIndexedLogs({ query, subsystem: effectiveSubsystem, location, level, enterpriseOnly })
       : []),
-    [tab, selectedPlaybookId, query, subsystem, location, level, enterpriseOnly],
+    [tab, selectedPlaybookId, query, effectiveSubsystem, location, level, enterpriseOnly],
   )
 
   const filteredArticles = useMemo(
@@ -181,7 +185,7 @@ function Explorer({
 
   const hasActiveFilters = Boolean(
     query.trim() ||
-    subsystem !== 'all' ||
+    effectiveSubsystem !== 'all' ||
     location !== 'all' ||
     level !== 'all' ||
     enterpriseOnly ||
@@ -260,14 +264,14 @@ function Explorer({
               <select
                 className="explorer-select"
                 aria-label="Filter by subsystem"
-                value={subsystem}
+                value={effectiveSubsystem}
                 onChange={(e) => {
                   setSubsystem(e.target.value)
                   setVisibleCount(PAGE_SIZE)
                 }}
               >
                 <option value="all">All subsystems</option>
-                {(tab === 'playbooks' ? PLAYBOOK_SUBSYSTEMS : INDEXED_LOG_SUBSYSTEMS).map((sub) => (
+                {availableSubsystems.map((sub) => (
                   <option key={sub} value={sub}>{sub}</option>
                 ))}
               </select>
