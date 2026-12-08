@@ -15,6 +15,16 @@ const articles = [
   ...toIndexed(docData.articles, 'docs'),
 ]
 
+export function getAllArticles() {
+  return articles.map(({ title, url, section, source, keywords }) => ({
+    title,
+    url,
+    section,
+    source,
+    keywords,
+  }))
+}
+
 // Document frequency & IDF so specific terms (approle, mlock, quorum) outweigh
 // generic Vault words (auth, login, role, cluster). Also doubles as a vocabulary
 // set so random lease IDs, UUIDs, and IPs in large log pastes are skipped in O(1).

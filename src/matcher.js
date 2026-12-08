@@ -241,15 +241,18 @@ function compileTemplate(msg) {
 const compiledLogIndex = defaultLogIndex.entries.map((rec, i) => {
   const { re, staticLen } = compileTemplate(rec.m)
   const cleanTitle = rec.m.replace(FORMAT_VERB_RE, '<…>').replace(/[:\s]+$/, '')
-  return { rec, idx: i, re, staticLen, cleanTitle }
+  const slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36)
+  const id = `auto-${rec.s}-${slug}-${i}`
+  return { rec, idx: i, id, re, staticLen, cleanTitle }
 })
 
+const compiledLogIndexById = new Map(compiledLogIndex.map((item) => [item.id, item]))
+
 function synthesizeTier2Entry(item) {
-  const { rec, idx, cleanTitle } = item
+  const { rec, id, cleanTitle } = item
   const guide = SUBSYSTEM_GUIDANCE[rec.s] || SUBSYSTEM_GUIDANCE.core
-  const slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36)
   return {
-    id: `auto-${rec.s}-${slug}-${idx}`,
+    id,
     tier: 2,
     title: cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1),
     subsystem: rec.s,
@@ -263,6 +266,24 @@ function synthesizeTier2Entry(item) {
     references: guide.references,
     examples: [rec.m],
   }
+}
+
+export function getIndexedLogRecords() {
+  return compiledLogIndex.map((item) => ({
+    id: item.id,
+    idx: item.idx,
+    message: item.rec.m,
+    title: item.cleanTitle.charAt(0).toUpperCase() + item.cleanTitle.slice(1),
+    subsystem: item.rec.s,
+    location: item.rec.l,
+    level: item.rec.lv,
+    enterprise: Boolean(item.rec.e),
+  }))
+}
+
+export function getTier2EntryById(id) {
+  const item = compiledLogIndexById.get(id)
+  return item ? synthesizeTier2Entry(item) : null
 }
 
 function matchTier2(lines, unmatchedLines) {
