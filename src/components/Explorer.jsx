@@ -109,7 +109,7 @@ function Explorer({
         window.location.pathname + window.location.search + nextHash,
       )
     }
-  }, [selectedPlaybookId, tab, query, activeFilters])
+  }, [selectedPlaybookId, tab, query, activeFilters, navSyncKey])
 
   const selectedEntry = useMemo(
     () => (selectedPlaybookId ? findPlaybookById(selectedPlaybookId) : null),
