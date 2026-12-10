@@ -1,5 +1,7 @@
 # Vault Ponytail
 
+**Try it live:** https://owenzorrin.github.io/vault-ponytail/
+
 Paste HashiCorp Vault log errors and get ranked troubleshooting guidance that tells you **where to look**:
 inside Vault (config, state, policy, usage) or outside it (storage backend, KMS/HSM, network, IAM, clients).
 
