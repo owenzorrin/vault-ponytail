@@ -25,14 +25,30 @@ const INFO_RE =
   /(?:\[(?:INFO|DEBUG|TRACE)\]|(?:^|\s)(?:INFO|DEBUG|TRACE):|["']?@?(?:level|lvl)["']?\s*[:=]\s*["']?(?:info|debug|trace)\b)/i
 const BARE_INFO_PREFIX_RE = /^(?:INFO|DEBUG|TRACE)\s+/
 
-/**
- * Extract a timestamp from a raw Vault / journald / syslog / JSON log line.
- * Returns { ms, raw } or null.
- */
-export function extractTimestamp(rawLine, refYear = new Date().getUTCFullYear()) {
-  const clean = stripAnsi(String(rawLine ?? '')).trim()
-  if (!clean) return null
+function parseSyslogTimestamp(clean) {
+  const sys = SYSLOG_TS_RE.exec(clean)
+  if (!sys || !Object.prototype.hasOwnProperty.call(MONTHS, sys[1])) return null
+  return {
+    month: MONTHS[sys[1]],
+    day: Number(sys[2]),
+    hour: Number(sys[3]),
+    minute: Number(sys[4]),
+    second: Number(sys[5]),
+    raw: `${sys[1]} ${sys[2]} ${sys[3]}:${sys[4]}:${sys[5]}`,
+  }
+}
 
+function syslogMs(parts, year) {
+  return Date.UTC(year, parts.month, parts.day, parts.hour, parts.minute, parts.second)
+}
+
+function defaultSyslogYear(parts, now) {
+  const ts = pickSyslogTimestamp(parts, now.getTime(), null, now.getTime() + FUTURE_SLACK_MS)
+  return ts ? new Date(ts.ms).getUTCFullYear() : now.getUTCFullYear()
+}
+
+/** Parse a full ISO or Go timestamp anywhere on the line; returns { ms, raw } or null. */
+function extractFullTimestamp(clean) {
   const iso = ISO_TS_RE.exec(clean)
   if (iso) {
     const raw = iso[1]
@@ -54,22 +70,102 @@ export function extractTimestamp(rawLine, refYear = new Date().getUTCFullYear())
     if (!Number.isNaN(ms)) return { ms, raw }
   }
 
-  const sys = SYSLOG_TS_RE.exec(clean)
-  if (sys && Object.prototype.hasOwnProperty.call(MONTHS, sys[1])) {
-    const ms = Date.UTC(
-      refYear,
-      MONTHS[sys[1]],
-      Number(sys[2]),
-      Number(sys[3]),
-      Number(sys[4]),
-      Number(sys[5]),
-    )
+  return null
+}
+
+/**
+ * Extract a timestamp from a raw Vault / journald / syslog / JSON log line.
+ * A full timestamp anywhere on the line wins; syslog year inference is used only
+ * when the line has no full timestamp of its own.
+ * Returns { ms, raw } or null.
+ */
+export function extractTimestamp(rawLine, refYear = null, { now = new Date() } = {}) {
+  const clean = stripAnsi(String(rawLine ?? '')).trim()
+  if (!clean) return null
+
+  const full = extractFullTimestamp(clean)
+  if (full) return full
+
+  const sys = parseSyslogTimestamp(clean)
+  if (sys) {
+    const year = refYear ?? defaultSyslogYear(sys, now)
+    const ms = syslogMs(sys, year)
     if (!Number.isNaN(ms)) {
-      return { ms, raw: `${sys[1]} ${sys[2]} ${sys[3]}:${sys[4]}:${sys[5]}` }
+      return { ms, raw: sys.raw }
     }
   }
 
   return null
+}
+
+// Syslog times are local, so a line up to the largest UTC offset "ahead" of now is not in the future.
+const FUTURE_SLACK_MS = 14 * 60 * 60 * 1000
+
+// The syslog date in the year before, of and after `year`, as { year, ms }.
+function syslogCandidates(parts, year) {
+  const out = []
+  for (let y = year - 1; y <= year + 1; y++) {
+    const ms = syslogMs(parts, y)
+    if (!Number.isNaN(ms)) out.push({ year: y, ms })
+  }
+  return out
+}
+
+// Pick the year for a syslog line: never in the future when avoidable, inside the bracketing full
+// timestamps when it can be, and otherwise as close as possible to the neighbouring line.
+function pickSyslogTimestamp(parts, refMs, bracket, limitMs) {
+  let candidates = syslogCandidates(parts, new Date(refMs).getUTCFullYear())
+  if (candidates.length === 0) return null
+  const narrow = (keep) => {
+    const kept = candidates.filter(keep)
+    if (kept.length > 0) candidates = kept
+  }
+  narrow((c) => c.ms <= limitMs)
+  if (bracket) narrow((c) => c.ms >= bracket.lo && c.ms <= bracket.hi)
+  const best = candidates.reduce((a, b) => (Math.abs(b.ms - refMs) < Math.abs(a.ms - refMs) ? b : a))
+  return { ms: best.ms, raw: parts.raw }
+}
+
+// Give every syslog-only line a year. Lines after a full timestamp follow the previous line; lines
+// before the first full timestamp are walked backwards from it; with no full timestamp at all, the
+// first line takes its most recent past year. Following the neighbouring line keeps New Year
+// rollovers and newest-first (`journalctl -r`) logs in order without detecting a direction.
+function assignSyslogTimestamps(lineInfos, now) {
+  const limitMs = now.getTime() + FUTURE_SLACK_MS
+  const assigned = lineInfos.map((info) => (info?.kind === 'full' ? info.ts : null))
+  const nextFullMs = new Array(lineInfos.length).fill(null)
+  for (let i = lineInfos.length - 2; i >= 0; i--) {
+    nextFullMs[i] = lineInfos[i + 1]?.kind === 'full' ? lineInfos[i + 1].ts.ms : nextFullMs[i + 1]
+  }
+  const firstFull = lineInfos.findIndex((info) => info?.kind === 'full')
+
+  let refMs = firstFull === -1 ? now.getTime() : null
+  let prevFullMs = null
+  for (let i = 0; i < lineInfos.length; i++) {
+    const info = lineInfos[i]
+    if (!info) continue
+    if (info.kind === 'full') {
+      refMs = prevFullMs = info.ts.ms
+      continue
+    }
+    if (refMs === null) continue // before the first full timestamp: handled below
+    const bracket =
+      prevFullMs !== null && nextFullMs[i] !== null
+        ? { lo: Math.min(prevFullMs, nextFullMs[i]), hi: Math.max(prevFullMs, nextFullMs[i]) }
+        : null
+    assigned[i] = pickSyslogTimestamp(info.parts, refMs, bracket, limitMs)
+    if (assigned[i]) refMs = assigned[i].ms
+  }
+
+  if (firstFull > 0) {
+    refMs = lineInfos[firstFull].ts.ms
+    for (let i = firstFull - 1; i >= 0; i--) {
+      if (lineInfos[i]?.kind !== 'syslog') continue
+      assigned[i] = pickSyslogTimestamp(lineInfos[i].parts, refMs, null, limitMs)
+      if (assigned[i]) refMs = assigned[i].ms
+    }
+  }
+  return assigned
 }
 
 export function classifySeverity(rawLine) {
@@ -118,8 +214,26 @@ export function formatShortTime(ts, includeDate = false) {
  * Analyze line-level timestamps, severity counts, per-result frequency/first-seen,
  * earliest root-cause candidate ("first in cascade"), and activity histogram buckets.
  */
-export function analyzeTimeline(text, results = [], { bucketCount = 16, lineNumbers = null } = {}) {
+export function analyzeTimeline(text, results = [], { bucketCount = 16, lineNumbers = null, now = new Date() } = {}) {
   const rawLines = String(text ?? '').split(/\r?\n/)
+  // Full timestamps win even when syslog prefixes the line (wrapped Vault logs).
+  // Syslog-only lines get a year chosen from nearby full anchors and line order.
+  const lineInfos = new Array(rawLines.length).fill(null)
+  for (let i = 0; i < rawLines.length; i++) {
+    const raw = rawLines[i]
+    if (!raw.trim()) continue
+    const clean = stripAnsi(String(raw ?? '')).trim()
+    const full = extractFullTimestamp(clean)
+    if (full) {
+      lineInfos[i] = { kind: 'full', ts: full }
+    } else {
+      const parts = parseSyslogTimestamp(clean)
+      if (parts) lineInfos[i] = { kind: 'syslog', parts }
+    }
+  }
+  // Each run of yearless timestamps is ordered independently between full
+  // timestamps, using the bordering full timestamps as evidence.
+  const assignedTimestamps = assignSyslogTimestamps(lineInfos, now)
   const compiledResults = results.map((r, rankIdx) => ({
     id: r.entry.id,
     title: r.entry.title,
@@ -170,7 +284,7 @@ export function analyzeTimeline(text, results = [], { bucketCount = 16, lineNumb
     else if (severity === 'warn') warnLines++
     else if (severity === 'info') infoLines++
 
-    const ts = extractTimestamp(raw)
+    const ts = assignedTimestamps[i]
     if (ts) {
       timestampedLines++
       if (!minTs || ts.ms < minTs.ms) minTs = ts
