@@ -43,9 +43,8 @@ function syslogMs(parts, year) {
 }
 
 function defaultSyslogYear(parts, now) {
-  const year = now.getUTCFullYear()
-  const ms = syslogMs(parts, year)
-  return !Number.isNaN(ms) && ms > now.getTime() ? year - 1 : year
+  const ts = pickSyslogTimestamp(parts, now.getTime(), null, now.getTime() + FUTURE_SLACK_MS)
+  return ts ? new Date(ts.ms).getUTCFullYear() : now.getUTCFullYear()
 }
 
 /** Parse a full ISO or Go timestamp anywhere on the line; returns { ms, raw } or null. */
@@ -99,211 +98,72 @@ export function extractTimestamp(rawLine, refYear = null, { now = new Date() } =
   return null
 }
 
-function candidateSyslogYears(parts, prevMs, nextFullMs, now) {
-  const years = new Set()
-  const addAround = (year) => {
-    if (!Number.isFinite(year)) return
-    for (let offset = -1; offset <= 1; offset++) years.add(year + offset)
+// Syslog times are local, so a line up to the largest UTC offset "ahead" of now is not in the future.
+const FUTURE_SLACK_MS = 14 * 60 * 60 * 1000
+
+// The syslog date in the year before, of and after `year`, as { year, ms }.
+function syslogCandidates(parts, year) {
+  const out = []
+  for (let y = year - 1; y <= year + 1; y++) {
+    const ms = syslogMs(parts, y)
+    if (!Number.isNaN(ms)) out.push({ year: y, ms })
   }
-  addAround(defaultSyslogYear(parts, now))
-  if (prevMs !== null) addAround(new Date(prevMs).getUTCFullYear())
-  if (nextFullMs !== null) addAround(new Date(nextFullMs).getUTCFullYear())
-  return [...years]
-    .map((year) => ({ year, ms: syslogMs(parts, year) }))
-    .filter(({ ms }) => !Number.isNaN(ms))
+  return out
 }
 
-function pickCandidate(candidates, filterFn, chooseFn, target) {
-  const matching = candidates.filter(filterFn)
-  if (matching.length > 0) return matching.reduce(chooseFn)
-  return candidates.reduce((best, current) =>
-    Math.abs(current.ms - target) < Math.abs(best.ms - target) ? current : best,
-  )
+// Pick the year for a syslog line: never in the future when avoidable, inside the bracketing full
+// timestamps when it can be, and otherwise as close as possible to the neighbouring line.
+function pickSyslogTimestamp(parts, refMs, bracket, limitMs) {
+  let candidates = syslogCandidates(parts, new Date(refMs).getUTCFullYear())
+  if (candidates.length === 0) return null
+  const narrow = (keep) => {
+    const kept = candidates.filter(keep)
+    if (kept.length > 0) candidates = kept
+  }
+  narrow((c) => c.ms <= limitMs)
+  if (bracket) narrow((c) => c.ms >= bracket.lo && c.ms <= bracket.hi)
+  const best = candidates.reduce((a, b) => (Math.abs(b.ms - refMs) < Math.abs(a.ms - refMs) ? b : a))
+  return { ms: best.ms, raw: parts.raw }
 }
 
-const MAX_BRACKET_SKEW_MS = 24 * 60 * 60 * 1000
-
-function maxAssignedMs(assigned) {
-  let max = -Infinity
-  for (const entry of assigned) {
-    if (entry.ms > max) max = entry.ms
-  }
-  return max
-}
-
-function assignRunSyslog(run, direction, now, prevFullMs, nextFullMs, allowSameYearWithinBounds = false) {
-  const ascending = direction === 'ascending'
-  const assigned = []
-  let prevMs = prevFullMs
-
-  // Full-timestamp boundaries are stronger evidence than proximity to one
-  // neighbour: do not move a candidate that fits its boundaries months out.
-  const fitsFullBounds = (ms) => {
-    if (prevFullMs !== null) {
-      if (ascending ? ms < prevFullMs : ms > prevFullMs) return false
-    }
-    if (nextFullMs !== null) {
-      if (ascending ? ms > nextFullMs : ms < nextFullMs) return false
-    }
-    return true
-  }
-  const fitsFullBoundsWithSkew = (ms) => {
-    if (prevFullMs !== null) {
-      if (ascending ? ms < prevFullMs - MAX_BRACKET_SKEW_MS : ms > prevFullMs + MAX_BRACKET_SKEW_MS) {
-        return false
-      }
-    }
-    if (nextFullMs !== null) {
-      if (ascending ? ms > nextFullMs + MAX_BRACKET_SKEW_MS : ms < nextFullMs - MAX_BRACKET_SKEW_MS) {
-        return false
-      }
-    }
-    return true
-  }
-
-  for (const info of run) {
-    const candidates = candidateSyslogYears(info.parts, prevMs, nextFullMs, now)
-    const target = prevMs ?? nextFullMs ?? syslogMs(info.parts, defaultSyslogYear(info.parts, now))
-    const lowerOk = (c) => prevMs === null || (ascending ? c.ms >= prevMs : c.ms <= prevMs)
-    const upperOk = (c) => nextFullMs === null || (ascending ? c.ms <= nextFullMs : c.ms >= nextFullMs)
-    let choose
-    if (prevMs === null && nextFullMs === null) {
-      choose = (a, b) => (Math.abs(b.ms - target) < Math.abs(a.ms - target) ? b : a)
-    } else if (ascending) {
-      choose = prevMs !== null ? (a, b) => (b.ms < a.ms ? b : a) : (a, b) => (b.ms > a.ms ? b : a)
-    } else {
-      choose = prevMs !== null ? (a, b) => (b.ms > a.ms ? b : a) : (a, b) => (b.ms < a.ms ? b : a)
-    }
-
-    let chosen = pickCandidate(candidates, (c) => lowerOk(c) && upperOk(c), choose, target)
-    // If no candidate meets both neighbours, keep the tighter single-neighbour constraint.
-    if (!lowerOk(chosen) || !upperOk(chosen)) {
-      const lowerOnly = candidates.filter(lowerOk)
-      const upperOnly = candidates.filter(upperOk)
-      if (prevMs !== null && lowerOnly.length > 0) {
-        chosen = pickCandidate(candidates, lowerOk, choose, target)
-      } else if (nextFullMs !== null && upperOnly.length > 0) {
-        chosen = pickCandidate(candidates, upperOk, choose, target)
-      }
-    }
-
-    // Order is a preference: a nearby same-year candidate is better than a
-    // candidate a year away that only exists to keep the sequence monotonic.
-    const anchorYear =
-      prevMs !== null
-        ? new Date(prevMs).getUTCFullYear()
-        : nextFullMs !== null
-          ? new Date(nextFullMs).getUTCFullYear()
-          : defaultSyslogYear(info.parts, now)
-    const sameYear = candidates.find((c) => c.year === anchorYear)
-    const neighbour = prevMs ?? nextFullMs
-    if (
-      sameYear &&
-      sameYear !== chosen &&
-      neighbour !== null &&
-      Math.abs(sameYear.ms - neighbour) < Math.abs(chosen.ms - neighbour) &&
-      (allowSameYearWithinBounds ||
-        !(fitsFullBounds(chosen.ms) && !fitsFullBoundsWithSkew(sameYear.ms)))
-    ) {
-      chosen = sameYear
-    }
-
-    assigned.push({ ms: chosen.ms, raw: info.parts.raw })
-    prevMs = chosen.ms
-  }
-
-  let supportCrossing = true
-  if (allowSameYearWithinBounds) {
-    for (let i = 0; i < assigned.length; i++) {
-      if (fitsFullBounds(assigned[i].ms)) continue
-      const prev = i > 0 ? assigned[i - 1].ms : null
-      const next = i + 1 < assigned.length ? assigned[i + 1].ms : null
-      const local =
-        (prev !== null && Math.abs(assigned[i].ms - prev) <= MAX_BRACKET_SKEW_MS) ||
-        (next !== null && Math.abs(next - assigned[i].ms) <= MAX_BRACKET_SKEW_MS)
-      if (!local) {
-        supportCrossing = false
-        break
-      }
-    }
-  }
-
-  let cost = 0
-  let prev = prevFullMs
-  for (const ts of assigned) {
-    if (prev !== null) cost += Math.abs(ts.ms - prev)
-    prev = ts.ms
-  }
-  if (nextFullMs !== null && prev !== null) cost += Math.abs(nextFullMs - prev)
-  return { assigned, cost, supportCrossing }
-}
-
+// Give every syslog-only line a year. Lines after a full timestamp follow the previous line; lines
+// before the first full timestamp are walked backwards from it; with no full timestamp at all, the
+// first line takes its most recent past year. Following the neighbouring line keeps New Year
+// rollovers and newest-first (`journalctl -r`) logs in order without detecting a direction.
 function assignSyslogTimestamps(lineInfos, now) {
-  const assigned = new Array(lineInfos.length).fill(null)
-  const present = []
-  for (let i = 0; i < lineInfos.length; i++) {
-    if (lineInfos[i]) present.push(i)
+  const limitMs = now.getTime() + FUTURE_SLACK_MS
+  const assigned = lineInfos.map((info) => (info?.kind === 'full' ? info.ts : null))
+  const nextFullMs = new Array(lineInfos.length).fill(null)
+  for (let i = lineInfos.length - 2; i >= 0; i--) {
+    nextFullMs[i] = lineInfos[i + 1]?.kind === 'full' ? lineInfos[i + 1].ts.ms : nextFullMs[i + 1]
   }
+  const firstFull = lineInfos.findIndex((info) => info?.kind === 'full')
 
-  let p = 0
-  while (p < present.length) {
-    const index = present[p]
-    const info = lineInfos[index]
+  let refMs = firstFull === -1 ? now.getTime() : null
+  let prevFullMs = null
+  for (let i = 0; i < lineInfos.length; i++) {
+    const info = lineInfos[i]
+    if (!info) continue
     if (info.kind === 'full') {
-      assigned[index] = info.ts
-      p++
+      refMs = prevFullMs = info.ts.ms
       continue
     }
+    if (refMs === null) continue // before the first full timestamp: handled below
+    const bracket =
+      prevFullMs !== null && nextFullMs[i] !== null
+        ? { lo: Math.min(prevFullMs, nextFullMs[i]), hi: Math.max(prevFullMs, nextFullMs[i]) }
+        : null
+    assigned[i] = pickSyslogTimestamp(info.parts, refMs, bracket, limitMs)
+    if (assigned[i]) refMs = assigned[i].ms
+  }
 
-    const start = p
-    while (p < present.length && lineInfos[present[p]].kind === 'syslog') p++
-    const runIndices = present.slice(start, p)
-    const prevIndex = start > 0 ? present[start - 1] : null
-    const nextIndex = p < present.length ? present[p] : null
-    const prevFullMs =
-      prevIndex !== null && lineInfos[prevIndex].kind === 'full' ? lineInfos[prevIndex].ts.ms : null
-    const nextFullMs =
-      nextIndex !== null && lineInfos[nextIndex].kind === 'full' ? lineInfos[nextIndex].ts.ms : null
-    const run = runIndices.map((i) => ({ index: i, parts: lineInfos[i].parts }))
-
-    // Choose the order independently for each run between full timestamps, so
-    // a correction inside one bracket cannot flip the order used by another.
-    // With one full anchor, also score a nearby same-year correction inside
-    // the boundary-preserving choice; keep the strict safeguard for two anchors.
-    const singleAnchor = (prevFullMs === null) !== (nextFullMs === null)
-    const bestFor = (direction) => {
-      const boundary = assignRunSyslog(run, direction, now, prevFullMs, nextFullMs)
-      if (!singleAnchor) return boundary
-      const corrected = assignRunSyslog(
-        run,
-        direction,
-        now,
-        prevFullMs,
-        nextFullMs,
-        true,
-      )
-      if (corrected.cost >= boundary.cost) return boundary
-      if (corrected.supportCrossing) return corrected
-      // A single isolated entry can fail the neighbor check even when the
-      // corrected run fits the log's time range. Keep it when the boundary
-      // choice moves entries substantially past both now and the full anchor,
-      // while the correction stays within a small clock-skew allowance.
-      const anchorMs = prevFullMs ?? nextFullMs
-      const horizonMs = Math.max(now.getTime(), anchorMs)
-      const boundaryMaxMs = maxAssignedMs(boundary.assigned)
-      const correctedMaxMs = maxAssignedMs(corrected.assigned)
-      if (
-        boundaryMaxMs - horizonMs > MAX_BRACKET_SKEW_MS &&
-        correctedMaxMs - horizonMs <= MAX_BRACKET_SKEW_MS
-      ) {
-        return corrected
-      }
-      return boundary
+  if (firstFull > 0) {
+    refMs = lineInfos[firstFull].ts.ms
+    for (let i = firstFull - 1; i >= 0; i--) {
+      if (lineInfos[i]?.kind !== 'syslog') continue
+      assigned[i] = pickSyslogTimestamp(lineInfos[i].parts, refMs, null, limitMs)
+      if (assigned[i]) refMs = assigned[i].ms
     }
-    const ascending = bestFor('ascending')
-    const descending = bestFor('descending')
-    const chosen = descending.cost < ascending.cost ? descending : ascending
-    for (let k = 0; k < runIndices.length; k++) assigned[runIndices[k]] = chosen.assigned[k]
   }
   return assigned
 }

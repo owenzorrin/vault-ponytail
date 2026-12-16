@@ -309,6 +309,19 @@ describe('syslog year handling', () => {
     expect(tl.firstTimestamp.ms).toBe(Date.UTC(2025, 11, 20, 10, 0, 0))
   })
 
+  it('keeps a recent syslog log in the current year when pasted east of UTC', () => {
+    // 10:00 in Tokyo is 01:00 UTC; the local syslog times read as UTC are hours "ahead" of now.
+    const now = new Date('2026-12-16T01:00:00Z')
+    const log = [
+      'Dec 16 09:00:00 vault-0 vault[812]: [ERROR] core: first',
+      'Dec 16 09:59:00 vault-0 vault[812]: [ERROR] core: last',
+    ].join('\n')
+    expect(extractTimestamp(log.split('\n')[0], null, { now })?.ms).toBe(Date.UTC(2026, 11, 16, 9, 0, 0))
+    const tl = analyzeTimeline(log, [], { now })
+    expect(tl.firstTimestamp.ms).toBe(Date.UTC(2026, 11, 16, 9, 0, 0))
+    expect(tl.lastTimestamp.ms).toBe(Date.UTC(2026, 11, 16, 9, 59, 0))
+  })
+
   it('anchors syslog lines to the year of a full timestamp in the same input', () => {
     const log = [
       '2025-12-31T23:59:58.000Z [INFO]  core: starting Vault server',
