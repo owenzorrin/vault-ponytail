@@ -10,9 +10,12 @@ Everything runs in the browser. Nothing you paste leaves the page.
 
 ## Features
 
-- Paste one or many lines straight from `journalctl`, the Vault server log, or CLI/API error output.
+- Paste one or many lines straight from `journalctl`, the Vault server log, or CLI/API error output, or drop
+  a file: `.log`, `.txt`, `.json`, `.out`, `.err`, gzip, or a `.tar`/`.tgz` archive (10 MB of text, 50 MB
+  per archive after decompression). Files are read in the browser too.
 - A Vault version selector (1.15.x through the latest release) filters out matches for errors that do not
   exist in the selected version. Entries whose error string was introduced after 1.15 show a `v≥x.y` badge.
+  Documentation links point at that version's docs when the page exists there.
 - Input is normalized before matching: ANSI color codes, syslog/journald prefixes, RFC 3339 timestamps,
   and hclog levels (`[ERROR]`, `level=error`) are stripped. JSON server logs (`log_format = "json"`) are
   rewritten into hclog's text form (`core: failed to unseal: error="…"`), so both formats match the same way.
@@ -30,18 +33,37 @@ Everything runs in the browser. Nothing you paste leaves the page.
 - Each match card ends with a **Related KB & docs** section: HashiCorp Vault Support KB articles
   (hosted on IBM Support at `ibm.com/support/pages/`) and official Vault documentation pages, ranked
   together for that error — with **KB** / **Docs** badges and conceptual guides preferred over raw API refs.
+- Lines the curated catalog doesn't cover fall back to about 5,400 log and error templates mined from Vault
+  source. Those matches get lower confidence and subsystem-level guidance (see
+  [How matching works](#how-matching-works)).
 - If nothing matches, it shows generic triage: `vault status`, `sys/health`, `-log-level=debug`, audit logs,
   and storage health.
+- **Incident summary & timeline.** For multi-line input or an uploaded file: line, error and warning counts,
+  the time span, the first error, and a histogram of errors and warnings over time (or by line position
+  when the input has no timestamps). It reads RFC 3339, Go `log`, hclog JSON and syslog/journald
+  timestamps. Syslog has no year, so each line gets the year that keeps it closest to its neighbors,
+  anchored to any full timestamps in the input, which handles logs that cross New Year in either order.
+- **Bundle inspector.** Drop a `vault debug` or `hcdiag` bundle, or a single diagnostic JSON file
+  (`server_status.json`, `replication_status.json`, `config.json`, `host_info.json`, `metrics.json`, ...).
+  It flags seal and HA state, replication lag and disconnects, Raft autopilot health and voter count,
+  license expiry, risky config (`tls_disable`, `raw_storage_endpoint`, file storage), host memory and disk,
+  and metrics such as audit write failures. Log files inside the bundle can be opened in the analyzer.
+- **Audit log triage.** JSON audit device logs are recognized automatically. Errors are grouped into
+  lockouts, sealed/unavailable, rate limit/quota, WAL/write overload, permission denied and auth failures,
+  each with a command to run, and the error messages are matched against the catalog.
+- **Explorer.** Browse and search the playbooks, the auto-indexed log templates, and the KB & docs index
+  without pasting anything.
 
 ## Development
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173/vault-ponytail/
-npm test         # vitest: matcher + catalog validation
+npm test         # vitest: matcher, catalog, timeline, redaction, audit, bundle, explorer, version guidance
 npm run build    # static site in dist/
 ```
 
+Pull requests run the tests and the build ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 Pushes to `main` run the tests, then deploy `dist/` to GitHub Pages
 ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)).
 
@@ -53,11 +75,29 @@ vite.config.js
 src/
   main.jsx
   App.jsx / App.css
-  matcher.js              # normalization + scoring
-  components/             # ResultCard, Checklist, NoMatch
-  data/vault-errors.json  # the error catalog
-tests/matcher.test.js
-scripts/seed_catalog.py   # one-off generator used to seed the catalog from HashiCorp source
+  matcher.js              # normalization, catalog scoring, auto-index fallback
+  subsystemGuidance.js    # causes and checks used for auto-index matches
+  versionGuidance.js      # version-specific doc links
+  articles.js             # merges the KB and docs indexes
+  timeline.js             # timestamps, severity and the incident timeline
+  redact.js               # secret redaction for ticket export
+  exportMarkdown.js       # ticket export
+  auditAnalyzer.js        # audit log triage
+  bundleInspector.js      # vault debug / hcdiag bundle checks
+  fileLoader.js           # file upload, gzip
+  tarReader.js            # tar parsing
+  explorer.js             # Explorer search
+  components/             # ResultCard, Checklist, NoMatch, IncidentTimeline, TicketExport,
+                          # BundleInspector, AuditTriage, Explorer
+  data/
+    vault-errors.json       # the curated catalog (Tier 1)
+    vault-log-index.json    # log templates mined from Vault source (Tier 2)
+    vault-inner-errors.json # inner error templates mined from Vault source (Tier 2)
+    vault-kb-articles.json  # HashiCorp Support KB index
+    vault-articles.json     # Vault docs index
+    vault-doc-versions.json # which doc pages exist in each versioned docs archive
+tests/                    # vitest suites
+scripts/                  # data generators, see below
 ```
 
 ## How matching works
@@ -76,7 +116,12 @@ scripts/seed_catalog.py   # one-off generator used to seed the catalog from Hash
      `replication:`) matches the entry's subsystem.
    - **Root-cause position.** A small bonus goes to matches further right in a line, because Go error chains
      end with the root cause.
-4. Return the top `limit` entries with `confidence` (0-100), `matchedPatterns` and `matchedLines`.
+4. **Auto-index fallback (Tier 2).** Lines that no catalog entry matched are tested against the templates in
+   `vault-log-index.json` (log messages) and `vault-inner-errors.json` (wrapped errors). On very large inputs
+   only the first 1,500 unmatched lines are tested, with ERROR and WARN lines first. A template match gets a
+   synthesized card with causes and checks for its subsystem from `src/subsystemGuidance.js`. Its confidence
+   is capped at 78, and it ranks below every catalog entry that matched by regex.
+5. Return the top `limit` entries with `confidence` (0-100), `matchedPatterns` and `matchedLines`.
 
 ## Adding a catalog entry
 
@@ -175,6 +220,17 @@ source tree before a `since` tag is written.
 ```
 python3 scripts/mine_versions.py
 ```
+
+### Auto-index data (optional)
+
+`scripts/mine_inner_errors.py` extracts `fmt.Errorf`, `errors.New`, `logical.ErrorResponse` and
+`errwrap.Wrapf` templates from local clones of Vault, go-kms-wrapping and raft into
+`src/data/vault-inner-errors.json`, skipping messages already in `src/data/vault-log-index.json`, so it needs
+that file. The clone paths are set in `SOURCES` at the top of the script and must be edited before it runs
+on another machine.
+
+No generator is checked in for `src/data/vault-log-index.json` or `src/data/vault-doc-versions.json`, so they
+can't be regenerated; changes have to be made by hand.
 
 ### Re-seeding from source (optional)
 
