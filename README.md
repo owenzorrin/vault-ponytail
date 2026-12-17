@@ -60,10 +60,13 @@ Everything runs in the browser. Nothing you paste leaves the page.
 npm install
 npm run dev      # http://localhost:5173/vault-ponytail/
 npm test         # vitest: matcher, catalog, timeline, redaction, audit, bundle, explorer, version guidance
+npm run eval     # matcher accuracy on real Vault logs (see eval/README.md)
 npm run build    # static site in dist/
 ```
 
-Pull requests run the tests and the build ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+Pull requests run the tests, the accuracy eval and the build ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+The eval fails the PR if a case that passed in `eval/baseline.json` now fails, and writes the scores to the
+job summary.
 Pushes to `main` run the tests, then deploy `dist/` to GitHub Pages
 ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)).
 
@@ -97,6 +100,7 @@ src/
     vault-articles.json     # Vault docs index
     vault-doc-versions.json # which doc pages exist in each versioned docs archive
 tests/                    # vitest suites
+eval/                     # accuracy eval: labeled real-world cases, runner, baseline
 scripts/                  # data generators, see below
 ```
 
@@ -180,6 +184,7 @@ fragment, not the generic wrapper.
 
 ```bash
 npm test
+npm run eval -- --check
 ```
 
 The catalog tests check that:
@@ -192,6 +197,11 @@ The catalog tests check that:
 If your new example ranks a different entry first, make your pattern more specific or narrow the competing
 entry's pattern. Then add a case to the `analyze: real-world log lines` table in `tests/matcher.test.js` if the
 scenario deserves explicit coverage.
+
+The eval runs the matcher on real log snippets from hashicorp/vault issues, which the catalog examples were not
+written from. If your change fixes eval cases, run `npm run eval -- --update` and commit `eval/baseline.json`.
+If it breaks one, the check names it; fix the pattern rather than the label, unless the label is wrong. See
+[eval/README.md](eval/README.md).
 
 ### Article index (optional)
 
