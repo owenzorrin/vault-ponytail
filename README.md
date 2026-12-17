@@ -38,12 +38,11 @@ Everything runs in the browser. Nothing you paste leaves the page.
   [How matching works](#how-matching-works)).
 - If nothing matches, it shows generic triage: `vault status`, `sys/health`, `-log-level=debug`, audit logs,
   and storage health.
-- **Incident summary & timeline.** For multi-line input or an uploaded file: error, warning and info counts,
+- **Incident summary & timeline.** For multi-line input or an uploaded file: line, error and warning counts,
   the time span, the first error, and a histogram of errors and warnings over time (or by line position
-  when the input has no timestamps). It reads RFC 3339, Go
-  `log`, hclog JSON and syslog/journald timestamps. Syslog has no year, so each line gets the year that
-  keeps it closest to its neighbors, anchored to any full timestamps in the input, which handles logs
-  that cross New Year in either order.
+  when the input has no timestamps). It reads RFC 3339, Go `log`, hclog JSON and syslog/journald
+  timestamps. Syslog has no year, so each line gets the year that keeps it closest to its neighbors,
+  anchored to any full timestamps in the input, which handles logs that cross New Year in either order.
 - **Bundle inspector.** Drop a `vault debug` or `hcdiag` bundle, or a single diagnostic JSON file
   (`server_status.json`, `replication_status.json`, `config.json`, `host_info.json`, `metrics.json`, ...).
   It flags seal and HA state, replication lag and disconnects, Raft autopilot health and voter count,
@@ -60,7 +59,7 @@ Everything runs in the browser. Nothing you paste leaves the page.
 ```bash
 npm install
 npm run dev      # http://localhost:5173/vault-ponytail/
-npm test         # vitest: matcher, catalog, timeline, redaction, audit, bundle, explorer
+npm test         # vitest: matcher, catalog, timeline, redaction, audit, bundle, explorer, version guidance
 npm run build    # static site in dist/
 ```
 
@@ -226,11 +225,12 @@ python3 scripts/mine_versions.py
 
 `scripts/mine_inner_errors.py` extracts `fmt.Errorf`, `errors.New`, `logical.ErrorResponse` and
 `errwrap.Wrapf` templates from local clones of Vault, go-kms-wrapping and raft into
-`src/data/vault-inner-errors.json`. The clone paths are set in `SOURCES` at the top of the script and must
-be edited before it runs on another machine.
+`src/data/vault-inner-errors.json`, skipping messages already in `src/data/vault-log-index.json`, so it needs
+that file. The clone paths are set in `SOURCES` at the top of the script and must be edited before it runs
+on another machine.
 
-No generator is checked in for `src/data/vault-log-index.json` or `src/data/vault-doc-versions.json`. Edit
-those files directly.
+No generator is checked in for `src/data/vault-log-index.json` or `src/data/vault-doc-versions.json`, so they
+can't be regenerated; changes have to be made by hand.
 
 ### Re-seeding from source (optional)
 
