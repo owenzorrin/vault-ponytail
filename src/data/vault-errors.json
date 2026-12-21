@@ -1577,23 +1577,24 @@
         "failed to store data.*key too large",
         "storage\\.raft\\.fsm:.*key too large"
       ],
-      "summary": "A storage entry exceeds raft `max_entry_size` (default 1 MiB), often the mount table or a large KV secret.",
+      "summary": "A storage entry exceeds raft `max_entry_size` (default 1 MiB) for values, or bbolt's 32 KiB key-size limit (`key too large`) for deeply nested storage key paths.",
       "internal_causes": [
         "Very many mounts/namespaces make the mount table too large.",
         "Clients write very large KV values.",
-        "max_entry_size was lowered after data was written."
+        "max_entry_size was lowered after data was written.",
+        "A storage key path exceeds bbolt's 32 KiB MaxKeySize (`key too large`), which raising max_entry_size does not fix."
       ],
       "external_causes": [],
       "troubleshooting_steps": [
         {
-          "step": "Check the configured limits in the raft stanza",
+          "step": "Check the configured limits in the raft stanza (for oversized values; does not apply to `key too large`)",
           "command": "grep -E 'max_entry_size|max_mount' /etc/vault.d/vault.hcl"
         },
         {
-          "step": "Find the large writes in the audit log"
+          "step": "Find the large write or overly long key path in the audit log"
         },
         {
-          "step": "Raise max_entry_size on all nodes consistently, or reduce payload size"
+          "step": "For oversized values, raise max_entry_size on all nodes consistently or shrink the payload; for `key too large`, shorten the secret/role/entity key path"
         }
       ],
       "references": [
