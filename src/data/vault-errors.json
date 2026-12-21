@@ -468,7 +468,7 @@
         "error (en|de)crypting data: Error making API request",
         "Error parsing Seal configuration:.*/v1/transit/encrypt/",
         "Error parsing Seal configuration:.*/v1/transit/decrypt/",
-        "(?:recovery key verification failed|failed to decrypt encrypted stored keys).*Code: 403.*permission denied"
+        "failed to decrypt encrypted stored keys: Error making API request\\.[\\s\\S]{0,120}Code: 403\\. Errors:\\s*\\*\\s*permission denied"
       ],
       "summary": "Vault could not use the remote Vault Transit key that unseals this cluster.",
       "internal_causes": [

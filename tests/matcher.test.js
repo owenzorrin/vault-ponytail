@@ -517,5 +517,12 @@ describe('specific subsystem ranking and healthy INFO suppression', () => {
     expect(
       analyze('Error parsing Seal configuration: error fetching Azure Key Vault seal key information: StatusCode=400 -- Identity not found')[0].entry.id,
     ).toBe('seal-azurekeyvault')
+
+    const gcpThenKv403 = [
+      '[ERROR] core: failed to decrypt encrypted stored keys: rpc error: code = PermissionDenied desc = Permission cloudkms.cryptoKeys.useToDecrypt denied',
+      'Error reading secret/data/app: Error making API request. Code: 403. Errors: * permission denied',
+    ].join('\n')
+    expect(analyze(gcpThenKv403)[0].entry.id).toBe('seal-gcpckms')
+    expect(analyze(gcpThenKv403).some((r) => r.entry.id === 'seal-transit')).toBe(false)
   })
 })
