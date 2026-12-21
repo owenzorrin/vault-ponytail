@@ -20,6 +20,7 @@ import {
   evaluateLabeledCase,
   formatExpected,
   isCurated,
+  mergeBaselines,
   scores,
 } from './lib.js'
 
@@ -29,6 +30,13 @@ const flag = (name) => args.includes(name)
 const option = (name) => {
   const i = args.indexOf(name)
   return i >= 0 && i + 1 < args.length ? args[i + 1] : null
+}
+const options = (name) => {
+  const out = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === name && i + 1 < args.length) out.push(args[i + 1])
+  }
+  return out
 }
 
 const load = (file) => JSON.parse(readFileSync(join(here, 'cases', file), 'utf8')).cases
@@ -86,15 +94,15 @@ if (failures.length) {
 
 // Ratchet: the baseline records which cases pass. A case that passed and now fails is a regression.
 const defaultBaselinePath = join(here, 'baseline.json')
-const baselineArg = option('--baseline')
-const checkBaselinePath = baselineArg || defaultBaselinePath
-const checkBaselineLabel = baselineArg || 'eval/baseline.json'
+const baselineArgs = options('--baseline')
+const checkBaselinePaths = baselineArgs.length ? baselineArgs : [defaultBaselinePath]
+const checkBaselineLabel = baselineArgs.length ? baselineArgs.join(', ') : 'eval/baseline.json'
 const current = Object.fromEntries(details.map((d) => [d.id, 'docsPass' in d ? { pass: d.pass, docs: d.docsPass } : { pass: d.pass }]))
 let exitCode = 0
 let reportedRegressions = false
 
 if (flag('--check')) {
-  const base = JSON.parse(readFileSync(checkBaselinePath, 'utf8')).cases
+  const base = mergeBaselines(checkBaselinePaths.map((p) => JSON.parse(readFileSync(p, 'utf8')).cases))
   const { regressed, improved, added } = compareBaseline(base, current)
   if (regressed.length) {
     exitCode = 1

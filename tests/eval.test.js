@@ -10,6 +10,7 @@ import {
   evaluateLabeledCase,
   findSplitLeaks,
   formatExpected,
+  mergeBaselines,
   scores,
 } from '../eval/lib.js'
 
@@ -114,6 +115,23 @@ describe('eval: baseline ratchet and --update protection', () => {
     expect(diff.regressed).toEqual(['a (match)', 'c (docs)'])
     expect(diff.improved).toEqual(['b (match)'])
     expect(diff.added).toEqual(['d'])
+  })
+
+  it('mergeBaselines keeps any pass recorded in either PR or base baseline', () => {
+    const base = { a: { pass: true }, b: { pass: false } }
+    const pr = { a: { pass: false }, b: { pass: true }, c: { pass: true, docs: true } }
+    const merged = mergeBaselines([pr, base])
+    expect(merged).toEqual({
+      a: { pass: true },
+      b: { pass: true },
+      c: { pass: true, docs: true },
+    })
+    const diff = compareBaseline(merged, {
+      a: { pass: false },
+      b: { pass: false },
+      c: { pass: true, docs: false },
+    })
+    expect(diff.regressed).toEqual(['a (match)', 'b (match)', 'c (docs)'])
   })
 })
 

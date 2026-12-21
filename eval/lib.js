@@ -125,6 +125,23 @@ export function scores(rows) {
   ]
 }
 
+export function mergeBaselines(baselines) {
+  const merged = {}
+  for (const base of baselines) {
+    for (const [id, entry] of Object.entries(base || {})) {
+      if (!merged[id]) {
+        merged[id] = { ...entry }
+        continue
+      }
+      for (const k of ['pass', 'docs']) {
+        if (entry[k] === true) merged[id][k] = true
+        else if (entry[k] === false && merged[id][k] === undefined) merged[id][k] = false
+      }
+    }
+  }
+  return merged
+}
+
 export function compareBaseline(base, current) {
   const regressed = []
   const improved = []

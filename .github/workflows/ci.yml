@@ -20,7 +20,7 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_REF"
           if git show "origin/${BASE_REF}:eval/baseline.json" > /tmp/base-baseline.json 2>/dev/null; then
-            npm run eval -- --check --baseline /tmp/base-baseline.json
+            npm run eval -- --check --baseline eval/baseline.json --baseline /tmp/base-baseline.json
           else
             npm run eval -- --check
           fi
