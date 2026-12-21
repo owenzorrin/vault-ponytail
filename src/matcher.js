@@ -131,7 +131,7 @@ const LOGGER_SUBSYSTEMS = [
   [/^secrets\.transit|^transit/, 'transit'],
   [/^auth\./, 'auth'],
   [/^core\.cluster-listener|^core\.request-forward|^ha/, 'ha'],
-  [/^seal|^core\.seal/, 'seal'],
+  [/^seal|^core\.seal|^core\.autoseal/, 'seal'],
 ]
 
 export function loggerSubsystem(line) {
@@ -169,6 +169,11 @@ function compile(catalog) {
   compiledCache.set(catalog, compiled)
   return compiled
 }
+
+const GENERIC_ENTRY_IDS = new Set([
+  'network-connection-refused',
+  'token-permission-denied',
+])
 
 function scoreEntry(compiledEntry, lines, blocks, inputTokens) {
   const hitPatterns = new Set()
@@ -225,7 +230,8 @@ function scoreEntry(compiledEntry, lines, blocks, inputTokens) {
       0.1 * bestOverlap +
       0.02 * deepestPosition +
       (loggerAffinity ? 0.06 : 0) +
-      Math.min(longestMatch / 2000, 0.03)
+      Math.min(longestMatch / 2000, 0.03) -
+      (GENERIC_ENTRY_IDS.has(compiledEntry.entry.id) ? 0.02 : 0)
   } else if (bestOverlapTokens >= 4 && bestOverlap >= 0.75) {
     // No regex hit: only a long pattern that shares most of its words counts.
     score = 0.5 * bestOverlap
@@ -553,11 +559,13 @@ export function analyze(text, { catalog = defaultCatalog, limit = 5, minScore = 
   const tier1CoveredLines = new Set()
   const tier1Results = []
 
+  const infoOnlyInput = nonInfoIndices.length === 0
   for (const c of allCompiled) {
     const scored = scoreEntry(c, uniqueLines, blocks, inputTokens)
     if (scored.regexHits > 0) {
       for (const ml of scored.matchedLines) tier1CoveredLines.add(ml)
     }
+    if (infoOnlyInput && scored.regexHits === 0) continue
     if (appliesTo(c.entry, vaultVersion) && scored.score >= minScore) {
       tier1Results.push({ entry: c.entry, ...scored })
     }

@@ -83,7 +83,8 @@
       "patterns": [
         "vault is not initialized",
         "server is not yet initialized",
-        "Code: 501"
+        "Code: 501",
+        "stored unseal keys are supported, but none were found"
       ],
       "summary": "Storage contains no barrier/keyring, so Vault has never been initialized against this storage backend (or is pointed at the wrong one).",
       "internal_causes": [
@@ -205,7 +206,10 @@
         "failed to (encrypt|decrypt) test value",
         "no healthy seals",
         "seal is unhealthy",
-        "failed to decrypt health test value"
+        "failed to decrypt health test value",
+        "seal wrapper health check failed",
+        "core\\.autoseal: seal wrapper health check failed",
+        "failed to encrypt value using any seal wrappers"
       ],
       "summary": "Vault's periodic seal health check, or startup unseal, could not complete an encrypt/decrypt round trip with the auto-unseal KMS/HSM.",
       "internal_causes": [
@@ -348,7 +352,9 @@
         "error fetching Azure Key Vault wrapper key information",
         "failed to acquire managed identity credentials",
         "failed to get client secret credentials",
-        "failed to create keyvault client"
+        "failed to create keyvault client",
+        "error fetching Azure Key Vault seal key information",
+        "vault\\.azure\\.net/keys/.*StatusCode=(?:400|401|403|404)"
       ],
       "summary": "Vault could not authenticate to, or read the key from, Azure Key Vault for auto-unseal.",
       "internal_causes": [
@@ -404,7 +410,9 @@
       "patterns": [
         "error initializing GCP CKMS wrapper client",
         "'(crypto_key|key_ring|project|region)' not found for GCP CKMS wrapper configuration",
-        "cloudkms.*(PermissionDenied|Permission .* denied)"
+        "cloudkms.*(PermissionDenied|Permission .* denied)",
+        "(?:PermissionDenied|Permission [^\\r\\n]*denied).*cloudkms",
+        "cloudkms\\.cryptoKeys"
       ],
       "summary": "Vault could not reach or use the Google Cloud KMS key configured in `seal \"gcpckms\"`.",
       "internal_causes": [
@@ -457,7 +465,10 @@
         "after (en|de)crypt operation .*(returned from vault|returned secret from vault)",
         "transit seal configuration is invalid",
         "(\\bseal\\b|unseal).*Code: 403.*permission denied",
-        "error (en|de)crypting data: Error making API request"
+        "error (en|de)crypting data: Error making API request",
+        "Error parsing Seal configuration:.*/v1/transit/encrypt/",
+        "Error parsing Seal configuration:.*/v1/transit/decrypt/",
+        "(?:recovery key verification failed|failed to decrypt encrypted stored keys).*Code: 403.*permission denied"
       ],
       "summary": "Vault could not use the remote Vault Transit key that unseals this cluster.",
       "internal_causes": [
@@ -569,7 +580,9 @@
         "cannot seal migrate from",
         "no disabled seal in configuration",
         "cannot auto-unseal during seal migration",
-        "cannot run in recovery mode when a seal migration is needed"
+        "cannot run in recovery mode when a seal migration is needed",
+        "entering seal migration mode",
+        "barrier seal type does not match expected type"
       ],
       "summary": "The seal in the config differs from the seal that protects the data in storage, and Vault will not switch until a seal migration is run.",
       "internal_causes": [
@@ -923,7 +936,6 @@
       "patterns": [
         "heartbeat timeout reached, starting election",
         "election timeout reached, restarting election",
-        "entering candidate state",
         "pre-vote campaign failed"
       ],
       "summary": "A follower stopped hearing from the leader and started an election. Occasional elections are normal; repeated ones mean the cluster is unstable.",
@@ -1561,7 +1573,9 @@
         "retrieved entry value is too large",
         "max_entry_size",
         "max_mount_and_namespace_table_entry_size",
-        "put failed due to value being too large"
+        "put failed due to value being too large",
+        "failed to store data.*key too large",
+        "storage\\.raft\\.fsm:.*key too large"
       ],
       "summary": "A storage entry exceeds raft `max_entry_size` (default 1 MiB), often the mount table or a large KV secret.",
       "internal_causes": [
@@ -1610,7 +1624,9 @@
         "raft FSM db file has wider permissions than needed",
         "error checking raft FSM db file",
         "failed to check if raft\\.db already exists",
-        "MAP_POPULATE mmap flag has not been set"
+        "MAP_POPULATE mmap flag has not been set",
+        "failed to create fsm",
+        "failed to open bolt file"
       ],
       "summary": "Vault found unexpected permissions, size or access problems on the raft vault.db / raft.db files.",
       "internal_causes": [],
@@ -1761,7 +1777,9 @@
         "failed to read raft TLS keyring",
         "no active raft TLS key found",
         "got raft connection but no local cert",
-        "raft tls periodic upgrade check failed"
+        "raft tls periodic upgrade check failed",
+        "error writing raft TLS keyring",
+        "skipping new raft TLS config"
       ],
       "summary": "Vault manages its own mTLS keyring for raft cluster traffic, and it could not load or rotate it.",
       "internal_causes": [
@@ -1974,7 +1992,8 @@
         "failed to discover etcd endpoints through SRV discovery",
         "etcd: unknown API version",
         "etcdserver: (request timed out|mvcc: database space exceeded|leader changed|no leader)",
-        "storage\\.etcd.*context deadline exceeded"
+        "storage\\.etcd.*context deadline exceeded",
+        "etcdserver: permission denied"
       ],
       "summary": "Vault's etcd backend could not reach etcd, or etcd rejected the request.",
       "internal_causes": [
@@ -2230,7 +2249,8 @@
         "failed to create (HA )?storage client",
         "missing bucket name",
         "googleapi: Error 403",
-        "failed to (put data|read object|delete key)"
+        "failed to (put data|read object|delete key)",
+        "www\\.googleapis\\.com/storage/v1/b/"
       ],
       "summary": "Vault's GCS backend could not create a client or access the bucket.",
       "internal_causes": [
@@ -2429,7 +2449,9 @@
       "patterns": [
         "(physical|storage)[^ ]*.*context deadline exceeded",
         "failed to persist keyring: context deadline exceeded",
-        "error checking (health|initialization).*context deadline exceeded"
+        "error checking (health|initialization).*context deadline exceeded",
+        "barrier init check failed.*context deadline exceeded",
+        "failed to check for initialization.*context deadline exceeded"
       ],
       "summary": "A storage operation did not finish before its context deadline. Vault is waiting on the storage layer.",
       "internal_causes": [
@@ -2530,7 +2552,8 @@
       "patterns": [
         "x509: certificate is valid for .*, not ",
         "doesn't contain any IP SANs",
-        "x509: certificate is not valid for any names"
+        "x509: certificate is not valid for any names",
+        "does not match the configured tls_server_name"
       ],
       "summary": "The certificate's SANs do not include the hostname or IP the client used.",
       "internal_causes": [
@@ -2614,7 +2637,8 @@
       "location": "external",
       "patterns": [
         "server gave HTTP response to HTTPS client",
-        "client sent an HTTP request to an HTTPS server"
+        "client sent an HTTP request to an HTTPS server",
+        "redirect would cause protocol downgrade"
       ],
       "summary": "Client and server disagree on TLS: one side uses http:// and the other https://.",
       "internal_causes": [
@@ -2988,7 +3012,8 @@
         "cluster addresses not found",
         "no local cluster cert found",
         "(got )?forwarding connection (client )?but no local cert",
-        "error parsing local cluster certificate"
+        "error parsing local cluster certificate",
+        "no TLS config found for ALPN"
       ],
       "summary": "Vault could not start the cluster (8201) listener or load its internal cluster certificate.",
       "internal_causes": [
@@ -3286,7 +3311,7 @@
       "subsystem": "token",
       "location": "internal",
       "patterns": [
-        "^(?!.*(?:bind|open [^:]+|mkdir [^:]+|stat [^:]+|lstat [^:]+|chmod [^:]+|chown [^:]+): permission denied).*\\bpermission denied\\b",
+        "^(?!.*(?:bind|open [^:]+|mkdir [^:]+|stat [^:]+|lstat [^:]+|chmod [^:]+|chown [^:]+|etcdserver): permission denied).*\\bpermission denied\\b",
         "Code: 403\\. Errors:\\s*\\*\\s*(1 error occurred:\\s*\\*\\s*)?permission denied"
       ],
       "summary": "The token's ACL policies do not allow the operation on that path, or the token is invalid/expired (Vault returns 403 in both cases).",
@@ -4053,7 +4078,8 @@
         "invalid secret id",
         "source address .* unauthorized",
         "bind_secret_id is not set on the role",
-        "SecretID is already registered"
+        "SecretID is already registered",
+        "failed to find accessor entry for secret_id_accessor"
       ],
       "summary": "AppRole rejected the role_id/secret_id pair or the source IP.",
       "internal_causes": [
@@ -4401,7 +4427,7 @@
       "location": "internal",
       "patterns": [
         "encryption key not found",
-        "key .* not found",
+        "(?:encryption |transit )?key [\"']?[^\\s\"',;:/]+[\"']? not found",
         "error retrieving wrapping key"
       ],
       "summary": "The named transit key does not exist on this mount/namespace.",
@@ -4547,7 +4573,10 @@
         "file sink creation failed for path",
         "error creating syslog sink",
         "audit system internal error",
-        "failed to close file audit backend"
+        "failed to close file audit backend",
+        "failed to audit (request|response)",
+        "backend .*failed to log (request|response)",
+        "failed to setup audit table"
       ],
       "summary": "An audit device could not write. If every enabled device fails, Vault blocks requests so it never serves an unaudited request.",
       "internal_causes": [
