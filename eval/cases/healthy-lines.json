@@ -1,0 +1,335 @@
+{
+  "description": "Healthy INFO lines from the same issues. No curated entry should match them.",
+  "cases": [
+    {
+      "id": "info-0",
+      "source": "https://github.com/hashicorp/vault/issues/12487",
+      "input": "[INFO]  storage.raft: entering leader state: leader=\"Node at node01:8201 [Leader]\""
+    },
+    {
+      "id": "info-1",
+      "source": "https://github.com/hashicorp/vault/issues/8788",
+      "input": "2020-04-21T01:49:50.146Z [INFO]  replication.index: starting storage scan"
+    },
+    {
+      "id": "info-2",
+      "source": "https://github.com/hashicorp/vault/issues/14316",
+      "input": "2022-03-01T01:55:44.944Z [INFO]  auth.handler: shutdown triggered, stopping lifetime watcher"
+    },
+    {
+      "id": "info-3",
+      "source": "https://github.com/hashicorp/vault/issues/6572",
+      "input": "2019-04-11T23:27:04.327Z [INFO]  core.cluster-listener: starting listener: listener_address=0.0.0.0:8201"
+    },
+    {
+      "id": "info-4",
+      "source": "https://github.com/hashicorp/vault/issues/8162",
+      "input": "2020-01-16T18:05:55.925Z [INFO]  storage.raft: entering follower state: follower=\"Node at [::]:8201 [Follower]\" leader="
+    },
+    {
+      "id": "info-5",
+      "source": "https://github.com/hashicorp/vault/issues/29259",
+      "input": "2024-12-24T17:42:08.522Z [INFO]  entering leader state: leader=\"Node at 36d71a81-0ae5-a1f9-d816-973cbfdfe6dc [Leader]\""
+    },
+    {
+      "id": "info-6",
+      "source": "https://github.com/hashicorp/vault/issues/8308",
+      "input": "Feb 06 08:16:44 hashi-i-xxxx.node.xxxx.xxxx vault[947]: 2020-02-06T08:16:44.788Z [INFO]  core: successfully mounted backend: type=database path=dd-xxx"
+    },
+    {
+      "id": "info-7",
+      "source": "https://github.com/hashicorp/vault/issues/14153",
+      "input": "2022-02-18T10:04:39.391Z [INFO]  proxy environment: http_proxy=\"\\\"\\\"\" https_proxy=\"\\\"\\\"\" no_proxy=\"\\\"\\\"\""
+    },
+    {
+      "id": "info-8",
+      "source": "https://github.com/hashicorp/vault/issues/30480",
+      "input": "2025-04-24T05:26:32.733Z [INFO] storage.raft: election won: term=243 tally=2"
+    },
+    {
+      "id": "info-9",
+      "source": "https://github.com/hashicorp/vault/issues/7085",
+      "input": " 2019-07-08T14:22:19.864Z [INFO]  core: security barrier not initialized"
+    },
+    {
+      "id": "info-10",
+      "source": "https://github.com/hashicorp/vault/issues/26367",
+      "input": "Apr 10 23:58:33 host.net vault[25781]: 2024-04-10T23:58:33.814-0500 [INFO]  agent.auth.handler: authenticating"
+    },
+    {
+      "id": "info-11",
+      "source": "https://github.com/hashicorp/vault/issues/10361",
+      "input": "2020-11-09T12:09:08.317Z [INFO]  storage.raft: entering candidate state: node=\"Node at vault-2.vault-internal:8201 [Candidate]\" term=46881"
+    },
+    {
+      "id": "info-12",
+      "source": "https://github.com/hashicorp/vault/issues/6156",
+      "input": "2019-02-01T23:18:41.438Z [INFO]  core: starting listener: listener_address=0.0.0.0:8201"
+    },
+    {
+      "id": "info-13",
+      "source": "https://github.com/hashicorp/vault/issues/8162",
+      "input": "2020-01-16T18:06:05.499Z [INFO]  core: successfully mounted backend: type=kv path=wcsdemo/"
+    },
+    {
+      "id": "info-14",
+      "source": "https://github.com/hashicorp/vault/issues/20730",
+      "input": "2023-05-23T22:57:01.694Z [INFO]  storage.raft: initial configuration: index=39 servers=\"[{Suffrage:Voter ID:vault-0 Address:vault-0.vault-internal:8201} {Suffrage:Voter ID:vault-1 Address:vault-1.vault-internal:8201}]\""
+    },
+    {
+      "id": "info-15",
+      "source": "https://github.com/hashicorp/vault/issues/18117",
+      "input": "2022-11-24T09:17:39.114Z [INFO]  storage.raft: aborting pipeline replication: peer=\"{Voter vault-0 vault-0.vault-internal:8201}\""
+    },
+    {
+      "id": "info-16",
+      "source": "https://github.com/hashicorp/vault/issues/7085",
+      "input": " 2019-07-08T14:22:20.812Z [INFO]  core: pre-seal teardown complete"
+    },
+    {
+      "id": "info-17",
+      "source": "https://github.com/hashicorp/vault/issues/10444",
+      "input": "2020-11-25T08:26:38.163Z [INFO]  token: finished tidy operation on tokens"
+    },
+    {
+      "id": "info-18",
+      "source": "https://github.com/hashicorp/vault/issues/8308",
+      "input": "Feb 06 08:16:44 hashi-i-xxxx.node.xxxx.xxxx vault[947]: 2020-02-06T08:16:44.606Z [INFO]  proxy environment: http_proxy= https_proxy= no_proxy="
+    },
+    {
+      "id": "info-19",
+      "source": "https://github.com/hashicorp/vault/issues/29908",
+      "input": "2025-03-11T22:20:25.686Z [INFO]  core: successfully mounted: type=transit version=\"v1.17.2+builtin.vault\" path=mows-core-secrets-vrc/mows-core-dns-pektin/pektin-signing/ namespace=\"ID: root. Path: \""
+    },
+    {
+      "id": "info-20",
+      "source": "https://github.com/hashicorp/vault/issues/18389",
+      "input": "2022-12-14T21:44:36.158Z [INFO]  core: Initializing versionTimestamps for core"
+    },
+    {
+      "id": "info-21",
+      "source": "https://github.com/hashicorp/vault/issues/7085",
+      "input": " 2019-07-08T14:22:19.936Z [INFO]  core: security barrier initialized: shares=1 threshold=1"
+    },
+    {
+      "id": "info-22",
+      "source": "https://github.com/hashicorp/vault/issues/30201",
+      "input": "2025-04-04T23:28:21.925Z [INFO]  core: Starting event replication client"
+    },
+    {
+      "id": "info-23",
+      "source": "https://github.com/hashicorp/vault/issues/8489",
+      "input": "2020-03-06T12:14:31.567Z [INFO]  storage.raft: aborting pipeline replication: peer=\"{Voter 10.10.109.93:8201 10.10.109.93:8201}\""
+    },
+    {
+      "id": "info-24",
+      "source": "https://github.com/hashicorp/vault/issues/10444",
+      "input": "2020-11-25T08:26:38.163Z [INFO]  token: number of entries scanned in parent prefix: count=1"
+    },
+    {
+      "id": "info-25",
+      "source": "https://github.com/hashicorp/vault/issues/7085",
+      "input": " 2019-07-08T14:22:20.198Z [INFO]  core: no mounts; adding default mount table"
+    },
+    {
+      "id": "info-26",
+      "source": "https://github.com/hashicorp/vault/issues/30480",
+      "input": "2025-04-24T05:25:55.664Z [INFO] storage.raft: entering follower state: follower=\"Node at central-vault-0.oci-central-vault.oci.svc.cluster.local:8201 [Follower]\" leader-address= leader-id="
+    },
+    {
+      "id": "info-27",
+      "source": "https://github.com/hashicorp/vault/issues/30480",
+      "input": "2025-04-24T05:26:32.733Z [INFO] storage.raft: entering leader state: leader=\"Node at central-vault-1.oci-central-vault.oci.svc.cluster.local:8201 [Leader]\""
+    },
+    {
+      "id": "info-29",
+      "source": "https://github.com/hashicorp/vault/issues/6572",
+      "input": "2019-04-11T23:27:04.327Z [INFO]  core.cluster-listener: serving cluster requests: cluster_listen_address=[::]:8201"
+    },
+    {
+      "id": "info-30",
+      "source": "https://github.com/hashicorp/vault/issues/10444",
+      "input": "2020-11-25T08:26:26.847Z [INFO]  token: checking if accessors contain valid tokens: progress=500"
+    },
+    {
+      "id": "info-31",
+      "source": "https://github.com/hashicorp/vault/issues/6572",
+      "input": "2019-04-11T23:27:04.289Z [INFO]  core: stored unseal keys supported, attempting fetch"
+    },
+    {
+      "id": "info-32",
+      "source": "https://github.com/hashicorp/vault/issues/29938",
+      "input": "2025-03-17T13:50:25.217+1300 [INFO]  expiration: revoked lease: lease_id=auth/token/create/h9b988de6c1b7866c94ad25727a2ac4a7415db180ab56a9284166b23f82472fbb"
+    },
+    {
+      "id": "info-33",
+      "source": "https://github.com/hashicorp/vault/issues/8788",
+      "input": "2020-04-21T01:49:49.883Z [INFO]  replication.index.local: no checkpoint found"
+    },
+    {
+      "id": "info-34",
+      "source": "https://github.com/hashicorp/vault/issues/11276",
+      "input": "vault[7646]: 2021-03-15T16:02:09.420Z [INFO]  core: successfully enabled credential backend: type=aws path=aws/"
+    },
+    {
+      "id": "info-35",
+      "source": "https://github.com/hashicorp/vault/issues/8788",
+      "input": "2020-04-21T01:49:49.975Z [INFO]  core: setting up replication"
+    },
+    {
+      "id": "info-36",
+      "source": "https://github.com/hashicorp/vault/issues/29259",
+      "input": "\u2502 2024-12-24T17:51:49.383Z [INFO]  core: vault is unsealed                                                                                                                        \u2502"
+    },
+    {
+      "id": "info-37",
+      "source": "https://github.com/hashicorp/vault/issues/8308",
+      "input": "Feb 06 08:17:00 hashi-i-xxxx.node.xxxx.xxxx vault[947]: 2020-02-06T08:17:00.759Z [INFO]  core.cluster-listener: rpc listeners successfully shut down"
+    },
+    {
+      "id": "info-38",
+      "source": "https://github.com/hashicorp/vault/issues/30201",
+      "input": "2025-04-04T23:28:22.135Z [INFO]  core: retrieved guard from active node: guard=aa83944e raft_index=1542703523"
+    },
+    {
+      "id": "info-39",
+      "source": "https://github.com/hashicorp/vault/issues/12487",
+      "input": "[INFO]  entering candidate state: node=\"Node at node01 [Candidate]\" term=2"
+    },
+    {
+      "id": "info-41",
+      "source": "https://github.com/hashicorp/vault/issues/8994",
+      "input": "2020-05-13T00:02:58.536Z [INFO]  expiration: revoked lease: lease_id=auth/token/create/nomad-cluster/hux46zrhu2god0pdu3qimm35lop3yvm5w0l5dc2cie0xjhudv5q4uvq6xlbxlvsa6m"
+    },
+    {
+      "id": "info-42",
+      "source": "https://github.com/hashicorp/vault/issues/8308",
+      "input": "Feb 06 08:16:44 hashi-i-xxxx.node.xxxx.xxxx vault[947]: 2020-02-06T08:16:44.795Z [INFO]  core: successfully enabled credential backend: type=ldap path=ldap/"
+    },
+    {
+      "id": "info-43",
+      "source": "https://github.com/hashicorp/vault/issues/30480",
+      "input": "2025-04-24T05:26:32.733Z [INFO] storage.raft: duplicate requestVote for same term: term=243"
+    },
+    {
+      "id": "info-44",
+      "source": "https://github.com/hashicorp/vault/issues/9654",
+      "input": "Jul 31 18:41:25 infra-vault-pp002 vault[20220]: 2020/07/31 16:41:25.744707 [INFO] (runner) rendered \"(dynamic)\" => \"/etc/vault/agent/pki/vault/key.pem\""
+    },
+    {
+      "id": "info-45",
+      "source": "https://github.com/hashicorp/vault/issues/14153",
+      "input": "2022-02-18T10:04:47.240Z [INFO]  storage.raft: pipelining replication: peer=\"{Voter ae7aec79-1c42-bd66-e0bb-bff308e27ca2 vault-0.vault-internal:8201}\""
+    },
+    {
+      "id": "info-46",
+      "source": "https://github.com/hashicorp/vault/issues/8308",
+      "input": "Feb 06 08:16:44 hashi-i-xxxx.node.xxxx.xxxx vault[947]: 2020-02-06T08:16:44.788Z [INFO]  secrets.database.database_83650368: initializing database rotation queue"
+    },
+    {
+      "id": "info-47",
+      "source": "https://github.com/hashicorp/vault/issues/29260",
+      "input": "2024-12-25T21:21:07.050+0100 [INFO]  core: successful mount: namespace=\"\" path=pki/ type=pki version=\"v1.18.3+builtin.vault\""
+    },
+    {
+      "id": "info-48",
+      "source": "https://github.com/hashicorp/vault/issues/7085",
+      "input": " 2019-07-08T14:22:20.811Z [INFO]  core: root token generated"
+    },
+    {
+      "id": "info-49",
+      "source": "https://github.com/hashicorp/vault/issues/30201",
+      "input": "2025-04-04T23:28:21.925Z [INFO]  core: replication client created"
+    },
+    {
+      "id": "info-50",
+      "source": "https://github.com/hashicorp/vault/issues/10361",
+      "input": "2020-11-09T12:08:13.735Z [INFO]  core: raft retry join initiated"
+    },
+    {
+      "id": "info-51",
+      "source": "https://github.com/hashicorp/vault/issues/26297",
+      "input": "2024-04-08T11:31:10.348Z [INFO]  storage.raft: updating configuration: command=AddVoter server-id=dc1-vault-02 server-addr=dc1-vault-02:8201 servers=\"[{Suffrage:Voter ID:dc1-vault-01 Address:dc1-vault-01:8201} {Suffrage:Voter ID:dc1-vault-02 Address:dc1-vault-02:8201}]\""
+    },
+    {
+      "id": "info-52",
+      "source": "https://github.com/hashicorp/vault/issues/29259",
+      "input": "2024-12-24T17:42:08.519Z [INFO]  pre-vote successful, starting election: term=2 tally=1 refused=0 votesNeeded=1"
+    },
+    {
+      "id": "info-53",
+      "source": "https://github.com/hashicorp/vault/issues/18389",
+      "input": "2022-12-08T15:26:40Z {} 2022-12-08T15:26:40.609541738Z stderr F 2022-12-08T15:26:40.609Z [INFO]  expiration: revoked lease: lease_id=auth/kubernetes/login/hd0a8062610cbd615460acc2f0dc595645d323da6407654a85f12d4ca64211cb5"
+    },
+    {
+      "id": "info-54",
+      "source": "https://github.com/hashicorp/vault/issues/12487",
+      "input": "[INFO]  copied key: path=sys/token/salt"
+    },
+    {
+      "id": "info-55",
+      "source": "https://github.com/hashicorp/vault/issues/26297",
+      "input": "2024-04-08T11:20:00.276Z [INFO]  storage.raft: initial configuration: index=1 servers=\"[{Suffrage:Voter ID:dc1-vault-01 Address:dc1-vault-01:8201}]\""
+    },
+    {
+      "id": "info-56",
+      "source": "https://github.com/hashicorp/vault/issues/23599",
+      "input": "2023-10-11T11:10:58.711Z [INFO]  storage.raft: aborting pipeline replication: peer=\"{Voter 6d139636-e635-83fc-f7a0-2b9042973b59 prod-vault-1.prod-vault-internal:8201}\""
+    },
+    {
+      "id": "info-57",
+      "source": "https://github.com/hashicorp/vault/issues/14153",
+      "input": "2022-02-18T10:04:17.403Z [INFO]  storage.raft: aborting pipeline replication: peer=\"{Voter aed4746c-6e41-ba17-dd97-848b8b58d11b vault-2.vault-internal:8201}\""
+    },
+    {
+      "id": "info-58",
+      "source": "https://github.com/hashicorp/vault/issues/12116",
+      "input": "[INFO] storage.raft.snapshot: creating new snapshot: path=vault\\raft\\snapshots\\......"
+    },
+    {
+      "id": "info-59",
+      "source": "https://github.com/hashicorp/vault/issues/10502",
+      "input": "Dec  4 21:56:10 ip-10-0-4-210 vault[53626]: 2020-12-04T21:56:10.346Z [INFO]  core: [DEBUG] discover-aws: Using environment variables, shared credentials or instance role"
+    },
+    {
+      "id": "info-60",
+      "source": "https://github.com/hashicorp/vault/issues/10502",
+      "input": "Dec  4 21:56:10 ip-10-0-4-210 vault[53626]: 2020-12-04T21:56:10.346Z [INFO]  core: [DEBUG] discover: Using provider \"aws\""
+    },
+    {
+      "id": "info-61",
+      "source": "https://github.com/hashicorp/vault/issues/8162",
+      "input": "2020-01-16T18:06:05.472Z [INFO]  storage.raft: added peer, starting replication: peer=vault-1"
+    },
+    {
+      "id": "info-63",
+      "source": "https://github.com/hashicorp/vault/issues/29178",
+      "input": "2024-12-13T08:53:13.428Z [INFO]  auth.example-auth-plugin.auth_example-auth-plugin_647ba2e9.example-auth-plugin.vault-auth-plugin-example: login requested :): timestamp=2024-12-13T08:53:13.428Z"
+    },
+    {
+      "id": "info-64",
+      "source": "https://github.com/hashicorp/vault/issues/26297",
+      "input": "2024-04-08T11:31:10.348Z [INFO]  storage.raft.autopilot: Promoting server: id=dc1-vault-02 address=dc1-vault-02:8201 name=dc1-vault-02"
+    },
+    {
+      "id": "info-65",
+      "source": "https://github.com/hashicorp/vault/issues/12487",
+      "input": "[INFO]  storage.raft: aborting pipeline replication: peer=\"{Nonvoter node02 node02:8201}\""
+    },
+    {
+      "id": "info-66",
+      "source": "https://github.com/hashicorp/vault/issues/20730",
+      "input": "2023-05-23T22:57:51.958Z [INFO]  storage.raft: starting autopilot: config=\"&{false 0 10s 24h0m0s 1000 0 10s false redundancy_zone upgrade_version}\" reconcile_interval=0s"
+    },
+    {
+      "id": "info-67",
+      "source": "https://github.com/hashicorp/vault/issues/11276",
+      "input": "vault[7646]: 2021-03-15T16:02:09.405Z [INFO]  core: successfully mounted backend: type=aws path=aws/"
+    },
+    {
+      "id": "info-69",
+      "source": "https://github.com/hashicorp/vault/issues/8788",
+      "input": "2020-04-21T01:49:50.585Z [INFO]  replication.index: clean merkle tree started"
+    }
+  ]
+}

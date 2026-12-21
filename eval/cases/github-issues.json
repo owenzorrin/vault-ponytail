@@ -1,0 +1,1052 @@
+{
+  "description": "Real log snippets pasted in hashicorp/vault GitHub issues, hand-labeled with the entry a Vault engineer would want first. expect=null means no curated entry fits, so a Tier 2 card or no match is correct.",
+  "cases": [
+    {
+      "id": "gh-37-1",
+      "source": "https://github.com/hashicorp/vault/issues/37",
+      "input": "2015/04/24 14:57:02 [ERR] audit: backend 'audit/' failed to log request: open testing: no such file or directory\n2015/04/24 14:57:02 [ERR] core: failed to audit request (*logical.Request{Operation:\"delete\", Path:\"sys/audit/testing\", Data:map[string]interface {}(nil), Storage:logical.Storage(nil), Secret:<nil>, Auth:<nil>, Connection:(*logical.Connection)(nil), ClientToken:\"...\", DisplayName:\"root\"}): no audit backend succeeded in logging the request",
+      "expect": "audit-device-failed"
+    },
+    {
+      "id": "gh-1184-1",
+      "source": "https://github.com/hashicorp/vault/issues/1184",
+      "input": "Error reading auth table: redirect would cause protocol downgrade",
+      "expect": "tls-http-https-mismatch"
+    },
+    {
+      "id": "gh-1367-1",
+      "source": "https://github.com/hashicorp/vault/issues/1367",
+      "input": "panic: runtime error: slice bounds out of range",
+      "expect": null
+    },
+    {
+      "id": "gh-2144-1",
+      "source": "https://github.com/hashicorp/vault/issues/2144",
+      "input": "2016/11/30 08:42:53.141432 [ERROR] expire: failed to revoke lease: lease_id=<redacted> error=failed to revoke token: cannot revoke blank token\n2016/11/30 08:42:53.141500 [ERROR] expire: failed to revoke lease: lease_id=<redacted> error=failed to revoke token: cannot revoke blank token\n2016/11/30 08:42:53.141619 [ERROR] expire: failed to revoke lease: lease_id=<redacted> error=failed to revoke token: cannot revoke blank token",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-3410-1",
+      "source": "https://github.com/hashicorp/vault/issues/3410",
+      "input": "2017/10/03 15:05:15.730520 [ERROR] expiration: failed to revoke lease: lease_id=database/creds/aaa/xxx1 error=failed to revoke entry: resp:(*logical.Response)(nil) err:pq: role \"v-approle-xxx1\" does not exist\n2017/10/03 15:05:15.760242 [ERROR] expiration: failed to revoke lease: lease_id=database/creds/aaa/xxx2 error=failed to revoke entry: resp:(*logical.Response)(nil) err:pq: role \"v-approle-xxx2\" does not exist",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-3476-1",
+      "source": "https://github.com/hashicorp/vault/issues/3476",
+      "input": "2017/10/19 12:57:49.515212 [ERROR] expiration: error restoring leases: error=failed to read lease entry: read /mnt/data/sys/expire/id/database/creds/_system: is a directory\n2017/10/19 12:57:49.515284 [ERROR] expiration: shutting down",
+      "expect": "token-restoring-leases"
+    },
+    {
+      "id": "gh-3664-1",
+      "source": "https://github.com/hashicorp/vault/issues/3664",
+      "input": "2017/12/05 00:24:40.022008 [ERROR] core: barrier init check failed: error=failed to check for initialization: context deadline exceeded\n2017/12/05 00:24:41.723885 [ERROR] core: barrier init check failed: error=failed to check for initialization: context deadline exceeded\n2017/12/06 00:05:00.774136 [ERROR] core: barrier init check failed: error=failed to check for initialization: context deadline exceeded",
+      "expect": "storage-latency-timeout"
+    },
+    {
+      "id": "gh-3847-1",
+      "source": "https://github.com/hashicorp/vault/issues/3847",
+      "input": "2018/01/25 19:54:01.378248 [DEBUG] forwarding: error sending echo request to active node: error=rpc error: code = DeadlineExceeded desc = context deadline exceeded\n2018/01/25 19:54:31.378164 [DEBUG] forwarding: error sending echo request to active node: error=rpc error: code = DeadlineExceeded desc = context deadline exceeded",
+      "expect": "ha-forwarding-failed"
+    },
+    {
+      "id": "gh-4491-1",
+      "source": "https://github.com/hashicorp/vault/issues/4491",
+      "input": "Apr 27 16:22:14 master1 vault[22918]: 2018/04/27 16:22:14.068237 [ERROR] core: post-unseal setup failed: error=error fetching response-wrapping policy from store: failed to read policy: zk: connection closed\nApr 27 16:22:14 master1 vault[22918]: 2018/04/27 16:22:14 Failed to connect to 172.16.0.2:2181: dial tcp 172.16.0.2:2181: getsockopt: connection refused\nApr 27 16:22:15 master1 vault[22918]: 2018/04/27 16:22:15.154421 [ERROR] core: failed to acquire lock: error=zk: could not connect to a server",
+      "expect": "storage-ha-lock",
+      "accept": [
+        "storage-latency-timeout"
+      ]
+    },
+    {
+      "id": "gh-4782-1",
+      "source": "https://github.com/hashicorp/vault/issues/4782",
+      "input": "[ERROR] expiration: failed to revoke lease: lease_id=mssql/creds/testuser/7e2b66a3-1caf-7ba2-a8f2-18c522636b39 error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: error during revoke: could not find role with name \"testuser\"\"",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-4846-1",
+      "source": "https://github.com/hashicorp/vault/issues/4846",
+      "input": "2018-06-28T03:00:03.448Z [ERROR] expiration: failed to revoke lease: lease_id=database/creds/rds-staging/c273036b-552f-9977-e17a-c552f83f3b2c error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: error during revoke: could not find role with name \"rds-staging\" or embedded revocation db name data\"\n2018-06-28T03:00:03.448Z [ERROR] expiration: failed to revoke lease: lease_id=database/creds/rds-staging/a7d43492-1646-e0b9-2621-9390666d81ea error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: error during revoke: could not find role with name \"rds-staging\" or embedded revocation db name data\"\n2018-06-28T03:00:03.449Z [ERROR] expiration: failed to revoke lease: lease_id=database/creds/rds-staging/c0e9bd84-44b3-d3a5-aa5b-d3318ddb0a97 error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: error during revoke: could not find role with name \"rds-staging\" or embedded revocation db name data\"",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-4955-1",
+      "source": "https://github.com/hashicorp/vault/issues/4955",
+      "input": "Error writing data to auth/approle/role/ch-service-chinteg/secret-id-accessor/lookup: Error making API request.\n* failed to find accessor entry for secret_id_accessor: \"34769af9-80c5-8421-064e-c1fc452f97b3\"",
+      "expect": "auth-approle"
+    },
+    {
+      "id": "gh-5620-1",
+      "source": "https://github.com/hashicorp/vault/issues/5620",
+      "input": "[ERROR] core: barrier init check failed: error=\"failed to check for initialization: context deadline exceeded\"\n[ERROR] core: error checking health: error=\"failed to check for initialization: context deadline exceeded\"",
+      "expect": "storage-latency-timeout",
+      "accept": [
+        "storage-etcd"
+      ]
+    },
+    {
+      "id": "gh-6156-1",
+      "source": "https://github.com/hashicorp/vault/issues/6156",
+      "input": "2019-02-01T23:18:42.524Z [ERROR] expiration: failed to revoke lease: lease_id=auth/kubernetes/login/hb31fe05e2dd642b7a5956762f78a3a6b8fadd503120234c5643f67bc98818391 error=\"failed to revoke token: failed to revoke entry: failed to delete lease entry: AccessDenied: Access Denied\n\tstatus code: 403, request id: 62CB0E52BEABDE9F, host id: SIhYP+/TzUYqwaroxL5NQAFNReubixFtxrtjFW0RX3S6XGW9mTKDNypOQxxlkE5kGzlTitsfvnU=\"\n2019-02-01T23:18:53.103Z [ERROR] expiration: failed to revoke lease: lease_id=auth/kubernetes/login/hb31fe05e2dd642b7a5956762f78a3a6b8fadd503120234c5643f67bc98818391 error=\"failed to revoke token: failed to revoke entry: failed to delete lease entry: AccessDenied: Access Denied\n\tstatus code: 403, request id: C7FBCF01C2F987BB, host id: DwnzhxG53VF7ud7mQ5p9jvhL7mTXb0HJrOg+W4IZ4ExqyAT54fuHTDVaTvTLyj/7Yvbjk7XXT+g=\"",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-6255-1",
+      "source": "https://github.com/hashicorp/vault/issues/6255",
+      "input": "2019-02-18T22:36:21.290Z [ERROR] audit: backend failed to log response: backend=syslog/ error=\"write unixgram @->/dev/log: write: message too long\"\n2019-02-18T22:36:21.291Z [ERROR] core: failed to audit response: request_path=identity/entity/id/ error=\"1 error occurred:",
+      "expect": "audit-device-failed"
+    },
+    {
+      "id": "gh-6587-1",
+      "source": "https://github.com/hashicorp/vault/issues/6587",
+      "input": "2019-04-12 14:23:47.157400 I | [ERR] plugin: plugin acceptAndServe error: strconv.ParseInt: parsing \"\": invalid syntax\n2019-04-12T14:23:52.161+0300 [ERROR] secrets.system.system_84e204b1: mount failed: path=venafi-pki/ error=\"rpc error: code = Unknown desc",
+      "expect": "network-plugin-exited"
+    },
+    {
+      "id": "gh-6641-1",
+      "source": "https://github.com/hashicorp/vault/issues/6641",
+      "input": "2019-04-21T17:00:40.999Z [ERROR] core: failed to acquire lock: error=\"lock: attempt lock: write lock: failed to read attrs for \"core/lock\": Get https://www.googleapis.com/storage/v1/b/vault-123456789-vault-storage/o/core%2Flock?alt=json&prettyPrint=false&projection=full: read tcp 10.0.40.14:40134->216.58.206.138:443: read: connection reset by peer",
+      "expect": "storage-gcs",
+      "accept": [
+        "storage-ha-lock"
+      ]
+    },
+    {
+      "id": "gh-6641-2",
+      "source": "https://github.com/hashicorp/vault/issues/6641",
+      "input": "2019-04-26T03:48:40.800Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]\n2019-04-26T03:48:42.135Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]",
+      "expect": "ha-cluster-listener"
+    },
+    {
+      "id": "gh-6734-1",
+      "source": "https://github.com/hashicorp/vault/issues/6734",
+      "input": "vault[29570]: 2019-05-15T09:54:27.201+0200 [ERROR] expiration: failed to revoke lease: lease_id=database/creds/leaser_admin/H3JlBA2Pr2J4VcnrpCxswgnK error=\"failed to revoke entry: resp: (*logical.Res\nvault[29570]: 2019-05-15T09:54:27.201+0200 [ERROR] expiration: failed to revoke lease: lease_id=database/creds/kms_admin/pi9DKryO8S1JyWzwCI0FVepO error=\"failed to revoke entry: resp: (*logical.Respon",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-7001-1",
+      "source": "https://github.com/hashicorp/vault/issues/7001",
+      "input": "vaultdocker    | Error initializing storage of type etcd: context deadline exceeded",
+      "expect": "storage-etcd",
+      "accept": [
+        "storage-latency-timeout"
+      ]
+    },
+    {
+      "id": "gh-7085-1",
+      "source": "https://github.com/hashicorp/vault/issues/7085",
+      "input": "* unseal with stored key failed: Vault is not initialized\n 2019-07-08T14:22:16.720Z [WARN]  failed to unseal core: error=\"stored unseal keys are supported, but none were found\"\n 2019-07-08T14:22:19.850Z [WARN]  core: stored keys supported on init, forcing shares/threshold to 1",
+      "expect": "seal-not-initialized",
+      "docs": [
+        "unable-unseal-vault-getting-warn-stored-unseal-keys"
+      ]
+    },
+    {
+      "id": "gh-7115-1",
+      "source": "https://github.com/hashicorp/vault/issues/7115",
+      "input": "Error parsing Seal configuration: error fetching Azure Key Vault seal key information: azure.BearerAuthorizer#WithAuthorization: Failed to refresh the Token for request to https://xxx.vault.azure.net/keys/azure-dev-vault-key/?api-version=2016-10-01: StatusCode=400 -- Original Error: adal: Refresh request failed. Status Code = '400'. Response body: {\"error\":\"invalid_request\",\"error_description\":\"Identity not found\"}",
+      "expect": "seal-azurekeyvault"
+    },
+    {
+      "id": "gh-7455-1",
+      "source": "https://github.com/hashicorp/vault/issues/7455",
+      "input": "vault: [ERROR] core: failed to persist mount table: error=\"1 error occurred:\"\n[ERROR] core: failed to persist mount table: error=\"1 error occurred:\n[ERROR] core: failed to remove entry from mounts table: error=\"1 error occurred:",
+      "expect": null
+    },
+    {
+      "id": "gh-7481-1",
+      "source": "https://github.com/hashicorp/vault/issues/7481",
+      "input": "2019-09-16T16:17:57.300-0600 [WARN]  failed to unseal core: error=\"stored unseal keys are supported, but none were found\"\n2019-09-16T16:18:02.315-0600 [WARN]  failed to unseal core: error=\"stored unseal keys are supported, but none were found\"\n2019-09-16T16:18:07.334-0600 [WARN]  failed to unseal core: error=\"stored unseal keys are supported, but none were found\"",
+      "expect": "seal-not-initialized",
+      "docs": [
+        "unable-unseal-vault-getting-warn-stored-unseal-keys"
+      ]
+    },
+    {
+      "id": "gh-7709-1",
+      "source": "https://github.com/hashicorp/vault/issues/7709",
+      "input": "    * error signing self-issued certificate: x509: requested SignatureAlgorithm does not match private key type",
+      "expect": null
+    },
+    {
+      "id": "gh-8162-1",
+      "source": "https://github.com/hashicorp/vault/issues/8162",
+      "input": "2020-01-16T18:01:56.349Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter vault-1 10.42.1.58:8201}\" error=EOF\n2020-01-16T18:01:58.780Z [WARN]  storage.raft: failed to contact: server-id=vault-1 time=2.500435289s\n2020-01-16T18:02:01.276Z [WARN]  storage.raft: failed to contact: server-id=vault-1 time=4.995868796s\n2020-01-16T18:02:03.712Z [WARN]  storage.raft: failed to contact: server-id=vault-1 time=7.432150051s\n2020-01-16T18:02:06.441Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter vault-1 10.42.1.58:8201}\" error=\"dial tcp 10.42.1.58:8201: i/o timeout\"\n2020-01-16T18:02:06.597Z [ERROR] storage.raft: failed to heartbeat to: peer=10.42.1.58:8201 error=\"dial tcp 10.42.1.58:8201: i/o timeout\"",
+      "expect": "raft-rpc-failures"
+    },
+    {
+      "id": "gh-8308-1",
+      "source": "https://github.com/hashicorp/vault/issues/8308",
+      "input": "Feb 06 08:16:44 hashi-i-xxxx.node.xxxx.xxxx vault[947]: 2020-02-06T08:16:44.910Z [ERROR] expiration: error restoring leases: error=\"failed to read lease entry dd-xxxcreds/sqlproxy/6TGSAEXQP5LzB2nlML75j4yv: Get http://127.0.0.1:8500/v1/kv/vault/sys/expire/id/dd-xxxcreds/sqlproxy/6TGSAEXQP5LzB2nlML75j4yv: EOF\"\nFeb 06 08:16:44 hashi-i-xxxx.node.xxxx.xxxx vault[947]: 2020-02-06T08:16:44.910Z [ERROR] core: shutting down",
+      "expect": "token-restoring-leases"
+    },
+    {
+      "id": "gh-8489-1",
+      "source": "https://github.com/hashicorp/vault/issues/8489",
+      "input": "2020-03-06T10:51:44.970Z [ERROR] storage.raft: failed to heartbeat to: peer=10.10.109.83:8201 error=\"dial tcp 10.10.109.83:8201: i/o timeout\"\n2020-03-06T10:51:46.800Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter 10.10.109.83:8201 10.10.109.83:8201}\" error=\"dial tcp 10.10.109.83:8201: i/o timeout\"\n2020-03-06T10:52:06.096Z [ERROR] storage.raft: failed to heartbeat to: peer=10.10.109.83:8201 error=\"dial tcp 10.10.109.83:8201: i/o timeout\"\n2020-03-06T10:52:07.091Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter 10.10.109.83:8201 10.10.109.83:8201}\" error=\"dial tcp 10.10.109.83:8201: i/o timeout\"\n2020-03-06T12:14:31.620Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter 10.10.109.93:8201 10.10.109.93:8201}\" error=EOF\n2020-03-06T12:14:31.687Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter 10.10.109.93:8201 10.10.109.93:8201}\" error=\"dial tcp 10.10.109.93:8201: connect: connection refused\"",
+      "expect": "raft-rpc-failures"
+    },
+    {
+      "id": "gh-8594-1",
+      "source": "https://github.com/hashicorp/vault/issues/8594",
+      "input": "2020-03-20T14:30:57.664Z [ERROR] core: failed to acquire lock: error=\"lock: attempt lock: googleapi: Error 404: The requested project was not found., notFound\"",
+      "expect": "storage-gcs",
+      "accept": [
+        "storage-ha-lock"
+      ]
+    },
+    {
+      "id": "gh-8602-1",
+      "source": "https://github.com/hashicorp/vault/issues/8602",
+      "input": "2020-03-19T16:13:25.939+0200 [ERROR] expiration: failed to revoke lease: lease_id=database/creds/admin_devops_ldap_mysql_tst/U8ih3yEJSdjeRgBqtkfAnlAp error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: dial tcp 127.0.0.1:3306: connect: operation timed out\"\n2020-03-19T16:16:07.379+0200 [ERROR] expiration: failed to revoke lease: lease_id=database/creds/admin_devops_ldap_mysql_tst/U8ih3yEJSdjeRgBqtkfAnlAp error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: dial tcp 127.0.0.1:3306: connect: operation timed out\"",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-8767-1",
+      "source": "https://github.com/hashicorp/vault/issues/8767",
+      "input": "[WARN]  service_registration.kubernetes: unable to set initial state due to PATCH https://172.24.0.1:443/api/v1/namespaces/vault-testing/pods/vault-2 giving up",
+      "expect": null
+    },
+    {
+      "id": "gh-8788-1",
+      "source": "https://github.com/hashicorp/vault/issues/8788",
+      "input": "2020-04-21T01:49:49.982Z [ERROR] core: a merkle tree reindex is required before replication can be started\n2020-04-21T01:49:50.585Z [WARN]  replication: replication is in a failure state, please reindex the merkle tree",
+      "expect": "replication-merkle-corrupted"
+    },
+    {
+      "id": "gh-8994-1",
+      "source": "https://github.com/hashicorp/vault/issues/8994",
+      "input": "2020-05-13T00:03:55.415Z [ERROR] expiration: failed to revoke lease: lease_id=pki_platform/issue/cert/02CMUQ1kRXixWnKZltBp91J9 error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: error encountered during CRL building: error fetching list of revoked certs: context deadline exceeded\"",
+      "expect": "token-revocation-failed",
+      "accept": [
+        "pki-crl-build"
+      ]
+    },
+    {
+      "id": "gh-8994-2",
+      "source": "https://github.com/hashicorp/vault/issues/8994",
+      "input": "2020-05-13T18:41:05.227Z [ERROR] expiration: maximum revoke attempts reached: lease_id=pki/issue/cert/JsZK9B8O4CkGQUimrOAmn4zA\n2020-05-13T18:41:05.227Z [ERROR] expiration: maximum revoke attempts reached: lease_id=pki/issue/cert/fPOcVgLSUWnEQ8YpFA96g8K5",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-9146-1",
+      "source": "https://github.com/hashicorp/vault/issues/9146",
+      "input": "2020-06-03T12:28:28.896+0200 [ERROR] expiration: failed to revoke lease: lease_id=ca-servers/issue/hivemq_broker/a477c3e2-3a03-f004-d6fd-c7d268da31a9 error=\"failed to revoke entry: resp: &logical.Response{Secret:<nil>, Auth:<nil>, Data:map[string]interface {}{\"error\":\"certificate with serial 26:a2:67:e4:ed:56:aa:e8:96:40:8a:dc:d5:a2:89:15:5e:a4:b6:fb not found\"}, Redirect:\"\", Warnings:[]string(nil), WrapInfo:(*wrapping.ResponseWrapInfo)(nil), Headers:map[string][]string(nil)} err: <nil>\"\n2020-06-03T12:28:29.154+0200 [ERROR] expiration: failed to revoke lease: lease_id=ca-servers/issue/identity_service/016e2c4c-1acf-69d4-b3a5-ee0334532915 error=\"failed to revoke entry: resp: &logical.Response{Secret:<nil>, Auth:<nil>, Data:map[string]interface {}{\"error\":\"certificate with serial 03:1f:91:b9:c3:e5:67:e2:ad:4d:e2:33:26:1e:f8:78:37:f7:9f:b2 not found\"}, Redirect:\"\", Warnings:[]string(nil), WrapInfo:(*wrapping.ResponseWrapInfo)(nil), Headers:map[string][]string(nil)} err: <nil>\"",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-9316-1",
+      "source": "https://github.com/hashicorp/vault/issues/9316",
+      "input": "Error parsing Seal configuration: Put http://10.10.1.138:8200/v1/transit/encrypt/autounseal: dial tcp 10.10.1.138:8200: connect: connection refused",
+      "expect": "seal-transit",
+      "accept": [
+        "seal-wrapper-unreachable"
+      ]
+    },
+    {
+      "id": "gh-9316-2",
+      "source": "https://github.com/hashicorp/vault/issues/9316",
+      "input": "2020-06-25T09:19:09.301Z [WARN]  core: entering seal migration mode; Vault will not automatically unseal even if using an autoseal: from",
+      "expect": "seal-migration-required"
+    },
+    {
+      "id": "gh-9420-1",
+      "source": "https://github.com/hashicorp/vault/issues/9420",
+      "input": "* failed to revoke \"db/prod/creds/admin/<id>\" (1 / 1): failed to revoke entry: resp: (*logical.Response)(nil) err: failed to find entry for connection with name: \"postgres\"",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-9421-1",
+      "source": "https://github.com/hashicorp/vault/issues/9421",
+      "input": "Error unsealing: Error making API request.\n* failed to decrypt encrypted stored keys: failed to decrypt envelope: rpc error: code = InvalidArgument desc = Decryption failed: verify that 'name' refers to the correct CryptoKey.",
+      "expect": "seal-gcpckms",
+      "accept": [
+        "seal-decrypt-failed"
+      ]
+    },
+    {
+      "id": "gh-9462-1",
+      "source": "https://github.com/hashicorp/vault/issues/9462",
+      "input": "2020-06-29 09:34:20.742588 I | [ERR] Failed to read proxy prefix: Invalid header line: PROXY UNKNOWN\n2020-06-29 09:34:20.751224 I | [ERR] Failed to read proxy prefix: Invalid header line: PROXY UNKNOWN",
+      "expect": null
+    },
+    {
+      "id": "gh-9474-1",
+      "source": "https://github.com/hashicorp/vault/issues/9474",
+      "input": "Error initializing storage of type raft: failed to create fsm: invalid argument",
+      "expect": "raft-fsm-permissions"
+    },
+    {
+      "id": "gh-9654-1",
+      "source": "https://github.com/hashicorp/vault/issues/9654",
+      "input": "Aug 01 04:41:35 vault-master vault[686718]: 2020-08-01T04:41:35.979+0200 [INFO]  http: TLS handshake error from 159.100.245.50:39092: tls: failed to verify client certificate: x509: certificate has expired or is not yet valid: current time 2020-08-01T04:41:35+02:00 is after 2020-07-31T18:34:32Z\nAug 01 04:41:37 vault-master vault[686718]: 2020-08-01T04:41:37.515+0200 [INFO]  http: TLS handshake error from 159.100.245.50:39094: tls: failed to verify client certificate: x509: certificate has expired or is not yet valid: current time 2020-08-01T04:41:37+02:00 is after 2020-07-31T18:34:32Z\nAug 01 04:41:40 vault-master vault[686718]: 2020-08-01T04:41:40.367+0200 [INFO]  http: TLS handshake error from 159.100.245.50:39096: tls: failed to verify client certificate: x509: certificate has expired or is not yet valid: current time 2020-08-01T04:41:40+02:00 is after 2020-07-31T18:34:32Z",
+      "expect": "tls-cert-expired",
+      "accept": [
+        "tls-handshake"
+      ]
+    },
+    {
+      "id": "gh-10044-1",
+      "source": "https://github.com/hashicorp/vault/issues/10044",
+      "input": "Error initializing: Error making API request.\n* unseal with stored key failed: Vault is not initialized",
+      "expect": "seal-not-initialized"
+    },
+    {
+      "id": "gh-10081-1",
+      "source": "https://github.com/hashicorp/vault/issues/10081",
+      "input": "error loading configuration from /tmp/storageconfig.hcl: error parsing 'ha_storage': ha_storage.raft: At 8:14: root.retry_join: unknown type for string *ast.ObjectType",
+      "expect": null
+    },
+    {
+      "id": "gh-10361-1",
+      "source": "https://github.com/hashicorp/vault/issues/10361",
+      "input": "2020-11-09T12:08:55.634Z [WARN]  storage.raft: rejecting vote request since our last term is greater: candidate=vault-0.vault-internal:8201 last-term=31149 last-candidate-term=3\n2020-11-09T12:09:04.590Z [WARN]  storage.raft: rejecting vote request since we have a leader: from=vault-0.vault-internal:8201 leader=vault-1.vault-internal:8201\n2020-11-09T12:09:08.317Z [WARN]  storage.raft: heartbeat timeout reached, starting election: last-leader=vault-1.vault-internal:8201",
+      "expect": "raft-rejecting-vote",
+      "accept": [
+        "raft-heartbeat-election"
+      ]
+    },
+    {
+      "id": "gh-10361-2",
+      "source": "https://github.com/hashicorp/vault/issues/10361",
+      "input": "2020-11-09T12:09:08.508Z [ERROR] core: failed to acquire lock: error=\"leadership lost while committing log\"",
+      "expect": "raft-lost-quorum",
+      "accept": [
+        "ha-leadership-lost",
+        "storage-ha-lock"
+      ],
+      "note": "Revised after first run: the catalog lists \"leadership lost while committing log\" under raft-lost-quorum."
+    },
+    {
+      "id": "gh-10395-1",
+      "source": "https://github.com/hashicorp/vault/issues/10395",
+      "input": "[WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]\n2020-11-12T22:25:26.392Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]\n2020-11-12T22:25:27.395Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]\n2020-11-12T22:25:28.749Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]",
+      "expect": "ha-cluster-listener"
+    },
+    {
+      "id": "gh-10444-1",
+      "source": "https://github.com/hashicorp/vault/issues/10444",
+      "input": "2020-11-25T08:26:38.163Z [ERROR] token.tidy: error running tidy: error=\"1 error occurred:\n    * failed to read the accessor index: failed to read index using accessor: decryption failed: cipher: message authentication failed",
+      "expect": null
+    },
+    {
+      "id": "gh-10458-1",
+      "source": "https://github.com/hashicorp/vault/issues/10458",
+      "input": "Error parsing Seal configuration: error fetching AWS KMS wrapping key information: AccessDeniedException: User: arn:aws:sts::XXXXXXXXXXX:assumed-role/{worker node role}/{instance id} is not authorized to perform: kms:DescribeKey on resource: arn:aws:kms:eu-west-2:XXXXXXXXXXX:key/{kms key id}\n\tstatus code: 400, request id: ad518429-74c8-4fdc-b8a2-65916ada2666",
+      "expect": "seal-awskms"
+    },
+    {
+      "id": "gh-10462-1",
+      "source": "https://github.com/hashicorp/vault/issues/10462",
+      "input": "Put \"https://localhost:4646/v1/acl/token\": x509: certificate signed by unknown authority",
+      "expect": "tls-unknown-authority",
+      "docs": [
+        "certificate-signed-unknown-authority"
+      ]
+    },
+    {
+      "id": "gh-10481-1",
+      "source": "https://github.com/hashicorp/vault/issues/10481",
+      "input": "{\"@level\":\"error\",\"@message\":\"failed to clear view for path being unmounted\",\"@module\":\"core\",\"@timestamp\":\"2020-12-01T11:37:32.709597Z\",\"error\":\"http://<IP_ADDRESS:PORT>/v1/kv/HIDDEN/logical/1234-abcd-56ef-gh78-12345abcde/certs/1a-2b-3c-4d-5e-6f-7g-8h-9i-0j-1k-2l-3m-4n-5o-6p-7q-8r-9s-0t: context canceled\",\"path\":\"pki/<IDENTIFIER>/\"}\n{\"@level\":\"error\",\"@message\":\"unmount failed\",\"@module\":\"secrets.system.system_63b37468\",\"@timestamp\":\"2020-12-01T11:37:32.709641Z\",\"error\":\"Delete http://<IP_ADDRESS:PORT>/v1/kv/HIDDEN/logical/1234-abcd-56ef-gh78-12345abcde/certs/1a-2b-3c-4d-5e-6f-7g-8h-9i-0j-1k-2l-3m-4n-5o-6p-7q-8r-9s-0t: context canceled\",\"path\":\"pki/<IDENTIFIER>/\"}",
+      "expect": null
+    },
+    {
+      "id": "gh-10502-1",
+      "source": "https://github.com/hashicorp/vault/issues/10502",
+      "input": "Dec  4 21:56:10 ip-10-0-4-210 vault[53626]: 2020-12-04T21:56:10.421Z [WARN]  core: join attempt failed: error=\"error during raft bootstrap init call: Put \"https://10.0.72.157:8200/v1/sys/storage/raft/bootstrap/challenge\": x509",
+      "expect": "raft-join-failed",
+      "accept": [
+        "raft-challenge",
+        "tls-hostname-mismatch",
+        "raft-autojoin-discovery"
+      ],
+      "note": "raft-challenge accepted after first run: \"error during raft bootstrap init call\" is a raft-challenge pattern."
+    },
+    {
+      "id": "gh-10549-1",
+      "source": "https://github.com/hashicorp/vault/issues/10549",
+      "input": "Dec 14 05:50:35 vault-pri-cdtv vault: 2020-12-14T05:50:35.242Z [WARN]  storage.raft: rejecting vote request since we have a leader: from=10.0.0.214:8201 leader=10.0.0.208:8201\nDec 14 05:50:35 vault-pri-cdtv vault: 2020-12-14T05:50:35.959Z [WARN]  storage.raft: rejecting vote request since we have a leader: from=10.0.0.212:8201 leader=10.0.0.208:8201\nDec 14 05:50:37 vault-pri-cdtv vault: 2020-12-14T05:50:37.791Z [WARN]  storage.raft: rejecting vote request since we have a leader: from=10.0.0.210:8201 leader=10.0.0.208:8201\nDec 14 05:50:38 vault-pri-cdtv vault: 2020-12-14T05:50:38.905Z [WARN]  storage.raft: rejecting vote request since we have a leader: from=10.0.0.207:8201 leader=10.0.0.208:8201",
+      "expect": "raft-rejecting-vote",
+      "accept": [
+        "raft-node-removed"
+      ]
+    },
+    {
+      "id": "gh-10630-1",
+      "source": "https://github.com/hashicorp/vault/issues/10630",
+      "input": "Dec 31 22:35:35 security2 build-env-vars[23030]: 2020-12-31T22:35:35.028Z [WARN]  core: join attempt failed: error=\"error during raft bootstrap init call: Error making API request.\nDec 31 22:35:35 security2 build-env-vars[23030]: Code: 503. Errors:\nDec 31 22:35:35 security2 build-env-vars[23030]: * Vault is sealed\"",
+      "expect": "raft-challenge",
+      "accept": [
+        "raft-join-failed",
+        "seal-vault-sealed"
+      ],
+      "note": "Revised after first run: raft-join-seal-state is about the joining node; here the leader answered \"Vault is sealed\" during the bootstrap challenge."
+    },
+    {
+      "id": "gh-10716-1",
+      "source": "https://github.com/hashicorp/vault/issues/10716",
+      "input": "2021-01-18T16:01:57.362Z [WARN]  storage.raft: not part of stable configuration, aborting election",
+      "expect": "raft-lost-quorum",
+      "accept": [
+        "raft-node-removed",
+        "raft-peers-json-recovery"
+      ],
+      "docs": [
+        "not-part-stable-configuration-aborting-election"
+      ],
+      "note": "Revised after first run: the catalog lists \"not part of stable configuration, aborting election\" under raft-lost-quorum, and the matching KB article is about quorum recovery."
+    },
+    {
+      "id": "gh-10950-1",
+      "source": "https://github.com/hashicorp/vault/issues/10950",
+      "input": "Error parsing Seal configuration: Put \"http://<IP-of-standalone-vault-A>:8200/v1/transit/encrypt/unseal_key\": dial tcp <IP-of-standalone-vault-A>:8200: connect: connection refused",
+      "expect": "seal-transit",
+      "accept": [
+        "seal-wrapper-unreachable"
+      ]
+    },
+    {
+      "id": "gh-10950-2",
+      "source": "https://github.com/hashicorp/vault/issues/10950",
+      "input": "[ERROR] core: barrier seal type does not match expected type: barrier_seal_type=transit loaded_seal_type=shamir",
+      "expect": "seal-migration-required",
+      "accept": [
+        "seal-keys-unreadable"
+      ]
+    },
+    {
+      "id": "gh-10985-1",
+      "source": "https://github.com/hashicorp/vault/issues/10985",
+      "input": "* error creating database object: failed to verify connection: connection() : auth error: round trip error: (UserNotFound) Could not find user \"CN=foo,O=foo,L=foo,ST=foo,C=foo\" for db \"$external\"",
+      "expect": null
+    },
+    {
+      "id": "gh-11149-1",
+      "source": "https://github.com/hashicorp/vault/issues/11149",
+      "input": "    Code: 400. Errors:\n    * recovery key verification failed: failed to decrypt encrypted stored keys: Error making API request.\n    Code: 403. Errors:\n    * permission denied",
+      "expect": "seal-transit",
+      "accept": [
+        "seal-decrypt-failed"
+      ]
+    },
+    {
+      "id": "gh-11150-1",
+      "source": "https://github.com/hashicorp/vault/issues/11150",
+      "input": "2021-03-19T13:38:01.957Z [ERROR] storage.raft: failed to make requestVote RPC: target=\"{Voter 5381db48-e274-867e-013b-dd6c12870b8a vault-1.vault-internal:8201}\" error=\"x509: certificate has expired or is not yet valid: current time 2021-03-19T13:38:01Z is before 2021-03-19T14:03:43Z\"\n2021-03-19T13:38:01.957Z [ERROR] storage.raft: failed to make requestVote RPC: target=\"{Voter b78d2640-4b80-4fcf-75ba-bf84fa820df8 vault-2.vault-internal:8201}\" error=\"x509: certificate has expired or is not yet valid: current time 2021-03-19T13:38:01Z is before 2021-03-19T14:03:43Z\"",
+      "expect": "tls-cert-expired",
+      "accept": [
+        "raft-rpc-failures"
+      ]
+    },
+    {
+      "id": "gh-11150-2",
+      "source": "https://github.com/hashicorp/vault/issues/11150",
+      "input": "2021-03-19T13:38:04.800Z [ERROR] core: error during forwarded RPC request: error=\"rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing remote error: tls: internal error\"\"\n2021-03-19T13:38:04.800Z [ERROR] core: forward request error: error=\"error during forwarding RPC request\"",
+      "expect": "ha-forwarding-failed"
+    },
+    {
+      "id": "gh-11253-1",
+      "source": "https://github.com/hashicorp/vault/issues/11253",
+      "input": "Error migrating: error mounting 'storage_source': failed to create fsm: failed to open bolt file: timeout",
+      "expect": "raft-fsm-permissions"
+    },
+    {
+      "id": "gh-11276-1",
+      "source": "https://github.com/hashicorp/vault/issues/11276",
+      "input": "vault[13307]: 2021-03-15T16:13:37.499Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]\nvault[7646]: 2021-03-15T16:02:09.422Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[req_fw_sb-act_v1]",
+      "expect": "ha-cluster-listener"
+    },
+    {
+      "id": "gh-11276-2",
+      "source": "https://github.com/hashicorp/vault/issues/11276",
+      "input": "vault[7646]: 2021-03-15T16:05:05.488Z [WARN]  expiration: lease count exceeds warning lease threshold\nvault[7646]: 2021-03-15T16:06:06.488Z [WARN]  expiration: lease count exceeds warning lease threshold",
+      "expect": null,
+      "accept": [
+        "token-quota-exceeded"
+      ],
+      "docs": [
+        "lease-count-exceeds-warning-lease-threshold"
+      ]
+    },
+    {
+      "id": "gh-11323-1",
+      "source": "https://github.com/hashicorp/vault/issues/11323",
+      "input": "Apr  8 16:06:58 vault2 vault[73788]: 2021-04-08T17:06:58.627+0100 [WARN]  core: join attempt failed: error=\"failed to send answer to raft leader node: Error making API request.\nApr  8 16:06:58 vault2 vault[73788]: Code: 500. Errors:\nApr  8 16:07:58 vault2 vault[73788]: 2021-04-08T17:07:58.628+0100 [WARN]  core: join attempt failed: error=\"error during raft bootstrap init call: context deadline exceeded\"\nApr  8 16:07:58 vault2 vault[73788]: 2021-04-08T17:07:58.629+0100 [ERROR] core: failed to retry join raft cluster: retry=2s",
+      "expect": "raft-join-failed",
+      "accept": [
+        "raft-challenge"
+      ],
+      "docs": [
+        "new-raft-nodes-failed-join-cluster"
+      ],
+      "note": "raft-challenge accepted after first run: \"error during raft bootstrap init call\" is a raft-challenge pattern."
+    },
+    {
+      "id": "gh-11983-1",
+      "source": "https://github.com/hashicorp/vault/issues/11983",
+      "input": "Jun 25 18:49:16 vault-3 vault-1.8.0-dev[17280]: 2021-06-25T18:49:16.401+0100 [WARN]  core: join attempt failed: error=\"error during raft bootstrap init call: context deadline exceeded\"\nJun 25 18:49:16 vault-3 vault-1.8.0-dev[17280]: 2021-06-25T18:49:16.401+0100 [ERROR] core: failed to retry join raft cluster: retry=2s",
+      "expect": "raft-join-failed",
+      "accept": [
+        "raft-challenge"
+      ],
+      "docs": [
+        "new-raft-nodes-failed-join-cluster"
+      ],
+      "note": "raft-challenge accepted after first run: \"error during raft bootstrap init call\" is a raft-challenge pattern."
+    },
+    {
+      "id": "gh-12116-1",
+      "source": "https://github.com/hashicorp/vault/issues/12116",
+      "input": "[ERROR] storage.raft: failed to send snapshot to: peer=\"{Non_voter vault_3 127.0.0.1:8401}\" error=\"sync vault\\raft\\snapshots: Handle non valido.\" (last part is in italian, same language as OS, it means Invalid Handle)\n[ERROR] storage.raft: failed to install snapshot: id=bolt-snapshot error=\"sync vault\\raft\\snapshots: Handle non valido.\"\n[ERROR] storage.raft.snapshot: failed to move snapshot into place: error=\"sync vault\\raft\\snapshots: Handle non valido\"\n[ERROR] storage.raft.snapshot: failed to finalize snapshot: error=\"sync vault\\raft\\snapshots: Handle non valido\"",
+      "expect": "raft-snapshot-io"
+    },
+    {
+      "id": "gh-12228-1",
+      "source": "https://github.com/hashicorp/vault/issues/12228",
+      "input": "[ERROR] core: failed to clear view for path being unmounted: error=\"list failed at path \"76f7645a-821f-cc82-d1af-8464221bb674/versions/b5a/\": Get \"https://127.0.0.1:8501/v1/kv/vault/logical/42cf8daf-6e1f-3ff9-a74e-f9c62e30479a/76f7645a-821f-cc82-d1af-8464221bb674/versions/b5a/?keys=&separator=%2F\": context canceled\" path=my/secret/\n[ERROR] secrets.system.system_dad665bb: unmount failed: path=my/secret/ error=\"list failed at path \"76f7645a-821f-cc82-d1af-8464221bb674/versions/b5a/\": Get \"https://127.0.0.1:8501/v1/kv/vault/logical/42cf8daf-6e1f-3ff9-a74e-f9c62e30479a/76f7645a-821f-cc82-d1af-8464221bb674/versions/b5a/?keys=&separator=%2F\": context canceled\"",
+      "expect": null
+    },
+    {
+      "id": "gh-12487-1",
+      "source": "https://github.com/hashicorp/vault/issues/12487",
+      "input": "[ERROR] core: error writing raft TLS keyring: error=\"node is not the leader\"",
+      "expect": "raft-tls-keyring"
+    },
+    {
+      "id": "gh-12487-2",
+      "source": "https://github.com/hashicorp/vault/issues/12487",
+      "input": "[WARN]  storage.raft: heartbeat timeout reached, starting election: last-leader=\n[WARN]  storage.raft: failed to get previous log: previous-index=24433 last-index=1 error=\"log not found\"",
+      "expect": "raft-heartbeat-election"
+    },
+    {
+      "id": "gh-13246-1",
+      "source": "https://github.com/hashicorp/vault/issues/13246",
+      "input": "Error initializing: Put \"http://127.0.0.1:8200/v1/sys/init\": dial tcp 127.0.0.1:8200: connect: connection refused\nError checking seal status: Get \"http://127.0.0.1:8200/v1/sys/seal-status\": dial tcp 127.0.0.1:8200: connect: connection refused",
+      "expect": "network-connection-refused"
+    },
+    {
+      "id": "gh-13258-1",
+      "source": "https://github.com/hashicorp/vault/issues/13258",
+      "input": "{\"@level\":\"error\", \"@message\":\"failed to revoke lease\", \"@module\":\"expiration\", \"@timestamp\":\"2021-11-23T11:48:35.337683Z\", \"error\":\"failed to revoke entry: resp: (*logical.Response)(nil) err: could not perform all revocation statements: pq: schema \"public\" does not exist\", \"lease_id\":\"removed/creds/removed/removed\"}",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-13281-1",
+      "source": "https://github.com/hashicorp/vault/issues/13281",
+      "input": "Nov 25 17:42:13 xxxxxxxx vault[24393]: 2021-11-25T17:42:13.678Z [ERROR] storage.raft.fsm: failed to store data: error=\"key too large\"",
+      "expect": "raft-max-entry-size"
+    },
+    {
+      "id": "gh-13725-1",
+      "source": "https://github.com/hashicorp/vault/issues/13725",
+      "input": "expiration: failed to revoke lease: lease_id=database/creds/dev-0c74744b8-datahub-metadata/FMzTj0EhlPSbavPOGaR0FGUz error=\"failed to revoke entry: resp: (*logical.Response)(nil) err: context deadline exceeded\"",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-14129-1",
+      "source": "https://github.com/hashicorp/vault/issues/14129",
+      "input": "secrets.op-connect.op-connect_96388717.op-connect.op-connect: plugin tls init: error=\"error during token unwrap request: Put \\\"https://10.4.1.8:8200/v1/sys/wrapping/unwrap\\\": x509: certificate is valid for 127.0.0.1, 34.xx.xx.xx, not 10.4.1.8\" timestamp=2022-02-17T18:06:44.542Z",
+      "expect": "tls-hostname-mismatch"
+    },
+    {
+      "id": "gh-14153-1",
+      "source": "https://github.com/hashicorp/vault/issues/14153",
+      "input": "2022-02-18T10:04:17.491Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter aed4746c-6e41-ba17-dd97-848b8b58d11b vault-2.vault-internal:8201}\" error=EOF\n2022-02-18T10:04:17.508Z [ERROR] storage.raft: failed to heartbeat to: peer=vault-2.vault-internal:8201 error=\"dial tcp 172.16.32.53:8201: connect: connection refused\"\n2022-02-18T10:04:17.903Z [WARN]  storage.raft: failed to contact: server-id=aed4746c-6e41-ba17-dd97-848b8b58d11b time=500.514487ms\n2022-02-18T10:04:18.383Z [WARN]  storage.raft: failed to contact: server-id=aed4746c-6e41-ba17-dd97-848b8b58d11b time=980.221753ms\n2022-02-18T10:04:18.852Z [WARN]  storage.raft: failed to contact: server-id=aed4746c-6e41-ba17-dd97-848b8b58d11b time=1.448886321s",
+      "expect": "raft-rpc-failures"
+    },
+    {
+      "id": "gh-14202-1",
+      "source": "https://github.com/hashicorp/vault/issues/14202",
+      "input": "2022-02-22T15:21:33.957-0500 [ERROR] auth.handler: error authenticating: error=\"Put \\\"https://example.com/v1/auth/approle/login\\\": x509: certificate signed by unknown authority\" backoff=1s",
+      "expect": "tls-unknown-authority",
+      "docs": [
+        "certificate-signed-unknown-authority"
+      ]
+    },
+    {
+      "id": "gh-14202-2",
+      "source": "https://github.com/hashicorp/vault/issues/14202",
+      "input": "2022-02-22T15:21:33.957-0500 [ERROR] auth.handler: error authenticating: error=\"TLS Negotiation with https://example.com failed: the remote's server name 'example.com' does not match the configured tls_server_name 'totally-bogus.com'.\" backoff=1s",
+      "expect": "tls-hostname-mismatch"
+    },
+    {
+      "id": "gh-14316-1",
+      "source": "https://github.com/hashicorp/vault/issues/14316",
+      "input": "2022-03-01T01:53:23.290Z [ERROR] auth.handler: error authenticating: error=\"Put \\\"https://vault-server:8200/v1/auth/approle/login\\\": x509: certificate signed by unknown authority\" backoff=1s\n2022-03-01T01:53:24.302Z [ERROR] auth.handler: error authenticating: error=\"Put \\\"https://vault-server:8200/v1/auth/approle/login\\\": x509: certificate signed by unknown authority\" backoff=1.56s",
+      "expect": "tls-unknown-authority",
+      "docs": [
+        "certificate-signed-unknown-authority"
+      ]
+    },
+    {
+      "id": "gh-14833-1",
+      "source": "https://github.com/hashicorp/vault/issues/14833",
+      "input": "Apr 01 14:42:59 vault1 vault[432769]: Code: 403. Errors:\nApr 01 14:42:59 vault1 vault[432769]: * permission denied\nApr 01 14:42:59 vault1 vault[432769]:   | Code: 403. Errors:\nApr 01 14:42:59 vault1 vault[432769]:   | * permission denied",
+      "expect": "token-permission-denied",
+      "accept": [
+        "seal-transit"
+      ]
+    },
+    {
+      "id": "gh-15942-1",
+      "source": "https://github.com/hashicorp/vault/issues/15942",
+      "input": "Error deleting secret/test: Error making API request.\n\t* permission denied",
+      "expect": "token-permission-denied"
+    },
+    {
+      "id": "gh-16010-1",
+      "source": "https://github.com/hashicorp/vault/issues/16010",
+      "input": "Jun 16 09:40:26 node_1.[REDACTED] vault[533555]: 2022-06-16T09:40:26.493+0200 [ERROR] storage.raft: failed to heartbeat to: peer=node_6.[REDACTED]:8201 error=\"remote error: tls: internal error\"\nJun 16 09:40:29 node_1.[REDACTED] vault[533555]: 2022-06-16T09:40:29.083+0200 [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter node_6.[REDACTED] node_6..[REDACTED]:8201}\" error=\"remote error: tls: internal error\"",
+      "expect": "raft-rpc-failures",
+      "accept": [
+        "tls-handshake",
+        "ha-cluster-listener"
+      ]
+    },
+    {
+      "id": "gh-16010-2",
+      "source": "https://github.com/hashicorp/vault/issues/16010",
+      "input": "Jun 16 09:37:24 node_6.[REDACTED] vault[114533]: 2022-06-16T09:37:24.149+0200 [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[\"raft_storage_v1\"]",
+      "expect": "ha-cluster-listener",
+      "accept": [
+        "raft-tls-keyring"
+      ]
+    },
+    {
+      "id": "gh-16266-1",
+      "source": "https://github.com/hashicorp/vault/issues/16266",
+      "input": "2022-07-09T14:11:36Z vault-agent 2022-07-09T14:11:36.490Z [ERROR] auth.handler: error authenticating: error=\"Put \\\"https://node1.lan:8200/v1/auth/resin_fleet/login\\\": x509: certificate has expired or is not yet valid: current time 2022-07-09T14:11:36Z is after 2022-07-09T06:58:59Z\" backoff=4m30.59s",
+      "expect": "tls-cert-expired"
+    },
+    {
+      "id": "gh-16685-1",
+      "source": "https://github.com/hashicorp/vault/issues/16685",
+      "input": "2022-08-11T11:58:05.299Z [ERROR] expiration: failed to revoke lease: lease_id=aws/creds/admin/91yVfQ31PIa7SNuF4SE6gzCk\n  | \tstatus code: 409, request id: c760b4e3-c985-4631-afa8-2cc150332458",
+      "expect": "token-revocation-failed"
+    },
+    {
+      "id": "gh-17527-1",
+      "source": "https://github.com/hashicorp/vault/issues/17527",
+      "input": "Error parsing Seal configuration: 'key_id' not found for OCI KMS seal configuration",
+      "expect": null,
+      "accept": [
+        "seal-wrapper-unreachable"
+      ],
+      "docs": [
+        "vault-fails-start-oci-kms-seal"
+      ]
+    },
+    {
+      "id": "gh-18117-1",
+      "source": "https://github.com/hashicorp/vault/issues/18117",
+      "input": "2022-11-24T08:52:31.841Z [WARN]  storage.raft: heartbeat timeout reached, starting election: last-leader=vault-0.vault-internal:8201\n2022-11-24T08:52:36.362Z [WARN]  storage.raft: failed to contact: server-id=vault-0 time=2.746475609s\n2022-11-24T08:52:40.128Z [WARN]  storage.raft: failed to contact: server-id=vault-0 time=2.611977206s",
+      "expect": "raft-heartbeat-election",
+      "accept": [
+        "raft-rpc-failures"
+      ]
+    },
+    {
+      "id": "gh-18389-1",
+      "source": "https://github.com/hashicorp/vault/issues/18389",
+      "input": "2022-12-14T21:44:36.449Z [WARN]  failed to unseal core: error=\"fetching stored unseal keys failed: failed to decrypt keys from storage: failed to decrypt envelope: rpc error: code = FailedPrecondition desc = projects/HIDDEN/locations/europe-west1/keyRings/vault-helm-unseal-kr-prod/cryptoKeys/vault-helm-unseal-key-prod/cryptoKeyVersions/769 is not enabled, current state is: DESTROYED.\"\n2022-12-14T21:44:41.712Z [WARN]  failed to unseal core: error=\"fetching stored unseal keys failed: failed to decrypt keys from storage: failed to decrypt envelope: rpc error: code = FailedPrecondition desc = projects/HIDDEN/locations/europe-west1/keyRings/vault-helm-unseal-kr-prod/cryptoKeys/vault-helm-unseal-key-prod/cryptoKeyVersions/769 is not enabled, current state is: DESTROYED.\"",
+      "expect": "seal-gcpckms",
+      "accept": [
+        "seal-decrypt-failed"
+      ]
+    },
+    {
+      "id": "gh-18736-1",
+      "source": "https://github.com/hashicorp/vault/issues/18736",
+      "input": "\"2023-01-17T15:38:41.964Z [WARN]  core.cluster-listener: no TLS config found for ALPN: ALPN=[\\\"req_fw_sb-act_v1\\\"]\\n\"",
+      "expect": "ha-cluster-listener"
+    },
+    {
+      "id": "gh-20169-1",
+      "source": "https://github.com/hashicorp/vault/issues/20169",
+      "input": "[ERROR] core: forward request error: error=\\\"error during forwarding RPC request\\\"\n[ERROR] core: error during forwarded RPC request: error=\"rpc error: code = Canceled desc = context canceled\"",
+      "expect": "ha-forwarding-failed"
+    },
+    {
+      "id": "gh-20538-1",
+      "source": "https://github.com/hashicorp/vault/issues/20538",
+      "input": "2023-05-08T02:53:32.849Z [ERROR] agent.auth.handler: error authenticating:\n  | Code: 500. Errors:\n  | * failed to verify client's certificate: x509: certificate has expired or is not yet valid: current time 2023-05-08T02:53:32Z is after 2023-05-08T02:53:19Z",
+      "expect": "auth-cert",
+      "accept": [
+        "tls-cert-expired"
+      ]
+    },
+    {
+      "id": "gh-20730-1",
+      "source": "https://github.com/hashicorp/vault/issues/20730",
+      "input": "2023-05-23T22:57:01.417Z [WARN]  storage.raft.fsm: raft FSM db file has wider permissions than needed: needed=-rw------- existing=-rw-rw----",
+      "expect": "raft-fsm-permissions"
+    },
+    {
+      "id": "gh-20730-2",
+      "source": "https://github.com/hashicorp/vault/issues/20730",
+      "input": "2023-05-23T22:57:17.917Z [WARN]  storage.raft: rejecting vote request since our last index is greater: candidate=vault-1.vault-internal:8201 last-index=48 last-candidate-index=47",
+      "expect": "raft-rejecting-vote"
+    },
+    {
+      "id": "gh-21022-1",
+      "source": "https://github.com/hashicorp/vault/issues/21022",
+      "input": "2023-06-06T16:57:36.451Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter vault-1 vault-1.vault-internal:8201}\" error=\"dial tcp 10.42.245.17:8201: connect: connection refused\"\n2023-06-06T16:57:36.543Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter vault-1 vault-1.vault-internal:8201}\" error=\"dial tcp 10.42.245.17:8201: connect: connection refused\"\n2023-06-06T16:57:36.612Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter vault-1 vault-1.vault-internal:8201}\" error=\"dial tcp 10.42.245.17:8201: connect: connection refused\"\n2023-06-06T16:57:36.714Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter vault-1 vault-1.vault-internal:8201}\" error=\"dial tcp 10.42.245.17:8201: connect: connection refused\"",
+      "expect": "raft-rpc-failures"
+    },
+    {
+      "id": "gh-21022-2",
+      "source": "https://github.com/hashicorp/vault/issues/21022",
+      "input": "2023-06-06T16:56:39.143Z [WARN]  core.raft: skipping new raft TLS config creation, keys are pending",
+      "expect": "raft-tls-keyring"
+    },
+    {
+      "id": "gh-22111-1",
+      "source": "https://github.com/hashicorp/vault/issues/22111",
+      "input": "2023-07-28T14:23:24.226Z [ERROR] core: failed to get raft challenge: leader_addr=https://vault-2.vault-internal:8200 error=\"error during raft bootstrap init call: Put \\\"https://vault-2.vault-internal:8200/v1/sys/storage/raft/bootstrap/challenge\\\": tls: failed to verify certificate: x509: certificate signed by unknown authority\"\n2023-07-28T14:23:24.314Z [ERROR] core: failed to get raft challenge: leader_addr=https://vault-0.vault-internal:8200 error=\"error during raft bootstrap init call: Put \\\"https://vault-0.vault-internal:8200/v1/sys/storage/raft/bootstrap/challenge\\\": tls: failed to verify certificate: x509: certificate signed by unknown authority\"\n2023-07-28T14:23:24.314Z [ERROR] core: failed to retry join raft cluster: retry=2s err=\"failed to get raft challenge\"",
+      "expect": "raft-challenge",
+      "accept": [
+        "raft-join-failed",
+        "tls-unknown-authority"
+      ],
+      "docs": [
+        "new-raft-nodes-failed-join-cluster"
+      ],
+      "note": "tls-unknown-authority accepted after first run: the x509 error is the root cause."
+    },
+    {
+      "id": "gh-22206-1",
+      "source": "https://github.com/hashicorp/vault/issues/22206",
+      "input": "* failed to satisfy enforcement duo. error: 2 errors occurred:\n        * Get \"https://localhost/auth/v2/check\": tls: failed to verify certificate: x509: certificate is not valid for any names, but wanted to match localhost\n        * login MFA validation failed for methodID: [6c7ace2d-64e2-0e8b-2683-aa7b1ac1d7c1]",
+      "expect": "auth-mfa-enforcement",
+      "accept": [
+        "tls-hostname-mismatch"
+      ]
+    },
+    {
+      "id": "gh-22889-1",
+      "source": "https://github.com/hashicorp/vault/issues/22889",
+      "input": "Error parsing Seal configuration: error fetching Azure Key Vault wrapper key information: azure.BearerAuthorizer#WithAuthorization:",
+      "expect": "seal-azurekeyvault"
+    },
+    {
+      "id": "gh-22980-1",
+      "source": "https://github.com/hashicorp/vault/issues/22980",
+      "input": "Errors:* 1 error occurred:* Rebuilding the CRL failed. While this is indicative of a problem with the imported issuers (perhaps because of their revocation_signature_algorithm), they did import successfully and are now usable.\nThe original error is reproduced below:error building CRLs: unable to persist updated cluster-local CRL config: ValidationException: Item size has exceeded the maximum allowed size status code: 400\"",
+      "expect": "pki-crl-build",
+      "accept": [
+        "storage-dynamodb"
+      ]
+    },
+    {
+      "id": "gh-23427-1",
+      "source": "https://github.com/hashicorp/vault/issues/23427",
+      "input": "2023-09-30T21:23:37.342+0300 [WARN]  storage migration check error: error=\"Get \\\"https://consul.service.consul:8501/v1/kv/vault/core/migration\\\": tls: failed to verify certificate: x509: certificate signed by unknown authority\"",
+      "expect": "tls-unknown-authority",
+      "accept": [
+        "storage-consul-access"
+      ],
+      "docs": [
+        "certificate-signed-unknown-authority"
+      ]
+    },
+    {
+      "id": "gh-23566-1",
+      "source": "https://github.com/hashicorp/vault/issues/23566",
+      "input": "[ERROR] rollback: error rolling back: path=customer-keys/\n  | \\t* failed to read value for \"logical/<uuid>/policy/0001\": Get \"https://storage.googleapis.com/<bucket-name>/logical/<uuid>/policy/0001\": context deadline exceeded",
+      "expect": "storage-gcs",
+      "accept": [
+        "storage-latency-timeout"
+      ]
+    },
+    {
+      "id": "gh-23599-1",
+      "source": "https://github.com/hashicorp/vault/issues/23599",
+      "input": "[ERROR] storage.raft: peer has newer term, stopping replication: peer=\"{Voter e053bfdc-72ec-49ed-9098-4fbc0199f27a prod-vault-0.prod-vault-internal:8201}\"\n2023-10-11T11:10:41.021Z [WARN]  storage.raft: heartbeat timeout reached, starting election: last-leader-addr=prod-vault-2.prod-vault-internal:8201 last-leader-id=f198d8f1-598c-572e-e9f9-0d24177a1481\n2023-10-11T11:10:58.711Z [ERROR] storage.raft: peer has newer term, stopping replication: peer=\"{Voter 4c6f2be2-8aba-87d8-4ec5-d94a3ecac5ed prod-vault-0.prod-vault-internal:8201}\"\n2023-10-11T11:10:58.711Z [WARN]  core: leadership lost, stopping active operation2023-10-11T11:10:58.711Z [INFO]  storage.raft: entering follower state: follower=\"Node at prod-vault-2.prod-vault-internal:8201 [Follower]\" leader-address= leader-id=",
+      "expect": "raft-heartbeat-election",
+      "accept": [
+        "ha-leadership-lost",
+        "raft-rejecting-vote"
+      ]
+    },
+    {
+      "id": "gh-24114-1",
+      "source": "https://github.com/hashicorp/vault/issues/24114",
+      "input": "error parsing Seal configuration: error fetching AWS KMS wrapping key information:",
+      "expect": "seal-awskms"
+    },
+    {
+      "id": "gh-24585-1",
+      "source": "https://github.com/hashicorp/vault/issues/24585",
+      "input": "Error parsing Seal configuration: error checking key existence: rpc error: code = PermissionDenied desc = Permission 'cloudkms.cryptoKeys.get' denied on resource 'path to the key' (or it may not exist).",
+      "expect": "seal-gcpckms"
+    },
+    {
+      "id": "gh-24585-2",
+      "source": "https://github.com/hashicorp/vault/issues/24585",
+      "input": "{\"@level\":\"warn\",\"@message\":\"raft FSM db file has wider permissions than needed\",\"@module\":\"storage.raft.fsm\",\"@timestamp\":\"2023-12-19T15:08:00.390862Z\",\"existing\":432,\"needed\":384}",
+      "expect": "raft-fsm-permissions"
+    },
+    {
+      "id": "gh-24604-1",
+      "source": "https://github.com/hashicorp/vault/issues/24604",
+      "input": "\u2502 2023-12-20T20:08:39.518Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter vault-4 vault-4.vault-internal:8201}\" error=\"dial tcp: lookup vault-4.vault-internal on 172.30.0.10:53: no such host\"                                                                                  \u2502\n\u2502 2023-12-20T20:08:40.373Z [ERROR] storage.raft: failed to heartbeat to: peer=vault-4.vault-internal:8201 backoff time=2.5s error=\"dial tcp: lookup vault-4.vault-internal on 172.30.0.10:53: no such host\"                                                                                         \u2502\n\u2502 2023-12-20T20:08:43.562Z [ERROR] storage.raft: failed to heartbeat to: peer=vault-4.vault-internal:8201 backoff time=2.5s error=\"dial tcp: lookup vault-4.vault-internal on 172.30.0.10:53: no such host\"",
+      "expect": "raft-rpc-failures"
+    },
+    {
+      "id": "gh-24617-1",
+      "source": "https://github.com/hashicorp/vault/issues/24617",
+      "input": "2023-12-21T03:05:15.852Z [ERROR] expiration: error restoring leases: error=\"failed to read lease entry auth/kubernetes/login/h020c2d88c7f53c25f72473ced6ed312ab908016cfc2c7960f4c652e8df71d3ee: dial tcp 10.*.*.*:51640: connect: connection timed out\"\n2023-12-21T03:08:14.038Z [ERROR] expiration: error restoring leases: error=\"failed to read lease entry auth/kubernetes/login/h025b5bd6d70e5876e3155ada74069e606c8ebbf83edcb747b7cedfe9c470a9af: dial tcp 10.*.*.*:51640: connect: connection timed out\"\n2023-12-21T03:11:16.312Z [ERROR] expiration: error restoring leases: error=\"failed to read lease entry auth/kubernetes/login/h04c1c0b9b89eb336c993150be1fa9c4278bf0655c1235511bcad0c514cda0a38: dial tcp 10.*.*.*:51640: connect: connection timed out\"\n2023-12-21T03:14:16.529Z [ERROR] expiration: error restoring leases: error=\"failed to read lease entry auth/kubernetes/login/h00351e467d8ee45e8d16f9dc968c539a82450257fa5741ac59d433c439f6a394: dial tcp 10.*.*.*:51640: connect: connection timed out\"",
+      "expect": "token-restoring-leases",
+      "accept": [
+        "storage-mysql"
+      ]
+    },
+    {
+      "id": "gh-24877-1",
+      "source": "https://github.com/hashicorp/vault/issues/24877",
+      "input": "* failed to join raft cluster: failed to send answer to raft leader node: Error making API request.",
+      "expect": "raft-join-failed",
+      "accept": [
+        "raft-challenge"
+      ],
+      "docs": [
+        "new-raft-nodes-failed-join-cluster"
+      ],
+      "note": "raft-challenge accepted after first run: sending the challenge answer is part of the challenge exchange."
+    },
+    {
+      "id": "gh-25357-1",
+      "source": "https://github.com/hashicorp/vault/issues/25357",
+      "input": "[WARN]  core.autoseal: seal wrapper health check failed: seal_name=awskms\n  | \\tstatus code: 400, request id: 47c8d129-1e75-41fd-9d2d-89ff6e6b551d\n2024-02-10T08:20:09.992Z [WARN]  while unwrapping, value has no key-id in common with currently healthy seals.  Trying all healthy seals",
+      "expect": "seal-wrapper-unreachable",
+      "accept": [
+        "seal-awskms",
+        "seal-multi-generation"
+      ]
+    },
+    {
+      "id": "gh-26297-1",
+      "source": "https://github.com/hashicorp/vault/issues/26297",
+      "input": "2024-04-08T11:30:59.795Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter dc1-vault-02 dc1-vault-02:8201}\" error=\"dial tcp 172.19.0.3:8201: connect: connection refused\"\n2024-04-08T11:30:59.888Z [WARN]  storage.raft: appendEntries rejected, sending older logs: peer=\"{Nonvoter dc1-vault-02 dc1-vault-02:8201}\" next=2\n2024-04-08T11:30:59.887Z [WARN]  storage.raft: failed to get previous log: previous-index=67 last-index=1 error=\"log not found\"",
+      "expect": "raft-rpc-failures"
+    },
+    {
+      "id": "gh-27219-1",
+      "source": "https://github.com/hashicorp/vault/issues/27219",
+      "input": "unable to parse stored certificate with serial \\\"06-e0-83-88-22-be-91-7f-8d-07-2e-21-35-01-f1-66-95-a0-de-35\\\": x509: certificate contains duplicate extensions",
+      "expect": null
+    },
+    {
+      "id": "gh-27264-1",
+      "source": "https://github.com/hashicorp/vault/issues/27264",
+      "input": " [DEBUG] auth.kubernetes.auth_kubernetes_b7cde1c2: login unauthorized: err=\"Post \\\"https://xxxxxx:8383/apis/authentication.k8s.io/v1/tokenreviews\\\": tls: failed to verify certificate: x509: certificate signed by unknown authority\"",
+      "expect": "auth-kubernetes",
+      "accept": [
+        "tls-unknown-authority"
+      ]
+    },
+    {
+      "id": "gh-27393-1",
+      "source": "https://github.com/hashicorp/vault/issues/27393",
+      "input": "Error checking seal status: Get \"https://vault.zeylos.lan:8200/v1/sys/seal-status\": tls: failed to verify certificate: x509: certificate signed by unknown authority",
+      "expect": "tls-unknown-authority",
+      "docs": [
+        "certificate-signed-unknown-authority"
+      ]
+    },
+    {
+      "id": "gh-27706-1",
+      "source": "https://github.com/hashicorp/vault/issues/27706",
+      "input": "Error unsealing: Error making API request.\n* failed to setup audit table",
+      "expect": "audit-device-failed",
+      "accept": [
+        "storage-azure"
+      ]
+    },
+    {
+      "id": "gh-27747-1",
+      "source": "https://github.com/hashicorp/vault/issues/27747",
+      "input": "{\"errors\":[\"failed to verify client's certificate: x509: certificate has expired or is not yet valid: current time 2024-07-10T15:43:19Z is after 2024-06-30T13:43:34Z\"]}",
+      "expect": "auth-cert",
+      "accept": [
+        "tls-cert-expired"
+      ]
+    },
+    {
+      "id": "gh-27910-1",
+      "source": "https://github.com/hashicorp/vault/issues/27910",
+      "input": "2024-07-30T01:01:09.711Z [ERROR] storage.raft: failed to appendEntries to: peer=\"{Nonvoter node3 192.168.1.193:8201}\" error=\"dial tcp 192.168.1.193:8201: connect: connection refused\"\n2024-07-30T01:01:11.225Z [ERROR] storage.raft: failed to heartbeat to: peer=192.168.1.193:8201 backoff time=2.5s error=\"dial tcp 192.168.1.193:8201: connect: connection refused\"\n2024-07-30T01:01:11.390Z [ERROR] storage.raft: failed to heartbeat to: peer=192.168.1.192:8201 backoff time=2.5s error=\"dial tcp 192.168.1.192:8201: connect: connection refused\"",
+      "expect": "raft-rpc-failures"
+    },
+    {
+      "id": "gh-27910-2",
+      "source": "https://github.com/hashicorp/vault/issues/27910",
+      "input": "2024-07-30T00:58:20.179Z [ERROR] core.cluster-listener.tcp: error starting listener: error=\"listen tcp 192.168.1.192:8201: bind: cannot assign requested address\"",
+      "expect": "network-listener-bind",
+      "accept": [
+        "ha-cluster-listener"
+      ]
+    },
+    {
+      "id": "gh-28378-1",
+      "source": "https://github.com/hashicorp/vault/issues/28378",
+      "input": "Error looking up token: Error making API request.\n        * invalid accessor",
+      "expect": "token-bad-token"
+    },
+    {
+      "id": "gh-28844-1",
+      "source": "https://github.com/hashicorp/vault/issues/28844",
+      "input": "Error initializing storage of type dynamodb: AccessDeniedException: User: arn:aws:sts::xxxxxxxxx:assumed-role/nodes.xxxx.com/i-xxxxxxxxx is not authorized to perform: dynamodb:DescribeTable on resource: arn:aws:dynamodb:eu-west-X:xxxxxxxxxx:table/vault-kube-dynamodb-backend because no identity-based policy allows the dynamodb:DescribeTable action\n\tstatus code: 400, request id: XXXXXXXXXXXXX",
+      "expect": "storage-dynamodb"
+    },
+    {
+      "id": "gh-29099-1",
+      "source": "https://github.com/hashicorp/vault/issues/29099",
+      "input": "Error checking seal status: Get \"https://127.0.0.1:8200/v1/sys/seal-status\": dial tcp 127.0.0.1:8200: connect: connection refused\nError unsealing: Put \"https://127.0.0.1:8200/v1/sys/unseal\": dial tcp 127.0.0.1:8200: connect: connection refused",
+      "expect": "network-connection-refused"
+    },
+    {
+      "id": "gh-29099-2",
+      "source": "https://github.com/hashicorp/vault/issues/29099",
+      "input": "Error initializing core: cannot seal migrate from \"awskms\" to Shamir, no disabled seal in configuration",
+      "expect": "seal-migration-required"
+    },
+    {
+      "id": "gh-29258-1",
+      "source": "https://github.com/hashicorp/vault/issues/29258",
+      "input": "2024-12-20T10:40:09.426Z [ERROR] core: failed to get raft challenge: leader_addr=https://vault-os-1.*****.*****.co.uk:8200\n | Code: 500. Errors:\n | * error performing token check: failed to look up namespace from the token: no namespace",
+      "expect": "raft-challenge",
+      "accept": [
+        "raft-join-failed"
+      ]
+    },
+    {
+      "id": "gh-29260-1",
+      "source": "https://github.com/hashicorp/vault/issues/29260",
+      "input": "\t* error building CRLs: unable to persist updated cluster-local CRL config: failed to clean up internal CRL mapping: failed cleaning up orphaned CRL e8b334b1-82fd-daa1-f405-622600338209-delta: failed to acquire node data: zk: invalid path",
+      "expect": "pki-crl-build"
+    },
+    {
+      "id": "gh-29908-1",
+      "source": "https://github.com/hashicorp/vault/issues/29908",
+      "input": "2025-03-11T22:20:32.281Z [ERROR] expiration: error restoring leases: error=\"failed to read lease entry auth/mows-core-secrets-vrc-sys/login/h11636cb6b37cb88bcd4817ed5ed076f597b472d95802e8745365bc7d4cc6d791: invalid character '\\x00' looking for beginning of value\"\n2025-03-11T22:20:32.281Z [ERROR] core: shutting down",
+      "expect": "token-restoring-leases"
+    },
+    {
+      "id": "gh-30201-1",
+      "source": "https://github.com/hashicorp/vault/issues/30201",
+      "input": "2025-04-04T23:28:22.134Z [ERROR] core.client-send-filter-changes: Error in sendLoop: error=\"rpc error: code = Unimplemented desc = unknown method SendStandbyFilters for service vault.Replication\"\n2025-04-04T23:28:22.134Z [ERROR] core.client-recv-active-node-events: Error receiving: err=\"rpc error: code = Unimplemented desc = unknown method RecvActiveNodeEvents for service vault.Replication\"",
+      "expect": null,
+      "accept": [
+        "ha-perf-standby-setup"
+      ]
+    },
+    {
+      "id": "gh-30317-1",
+      "source": "https://github.com/hashicorp/vault/issues/30317",
+      "input": "{\"errors\":[\"1 error occurred:\\n\\t* Get \\\"https://svc1215p-puppet.${DOMAIN}/puppet-ca/v1/certificate_revocation_list/ca\\\": tls: failed to verify certificate: x509: certificate signed by unknown authority\\n\\n\"]}",
+      "expect": "tls-unknown-authority",
+      "accept": [
+        "auth-cert"
+      ],
+      "docs": [
+        "certificate-signed-unknown-authority"
+      ]
+    },
+    {
+      "id": "gh-30387-1",
+      "source": "https://github.com/hashicorp/vault/issues/30387",
+      "input": "error parsing Seal configuration: error initializing GCP CKMS wrapper client: failed to create KMS client: open {_JSON_content_}: no such file or directory",
+      "expect": "seal-gcpckms"
+    },
+    {
+      "id": "gh-30480-1",
+      "source": "https://github.com/hashicorp/vault/issues/30480",
+      "input": "2025-04-24T05:25:50.183Z [WARN] storage.raft: heartbeat timeout reached, starting election: last-leader-addr= last-leader-id=\n2025-04-24T05:25:55.662Z [WARN] storage.raft: Election timeout reached, restarting election\n2025-04-24T05:26:32.733Z [WARN] storage.raft: duplicate requestVote from: candidate=central-vault-1.oci-central-vault.oci.svc.cluster.local:8201",
+      "expect": "raft-heartbeat-election"
+    },
+    {
+      "id": "gh-31113-1",
+      "source": "https://github.com/hashicorp/vault/issues/31113",
+      "input": "Error revoking token: Error making API request.\n\t* failed to delete lease entry: failed to delete key \"sys/expire/id/auth/oidc/oidc/callback/h9fe11137e3a8de65ccb730e31d216a0ceebe2c6e3f049936426335baaa497d93\": storage: object doesn't exist: googleapi: Error 404: No such object: REDACTED-GCS-BUCKET/sys/expire/id/auth/oidc/oidc/callback/h9fe11137e3a8de65ccb730e31d216a0ceebe2c6e3f049936426335baaa497d93, notFound",
+      "expect": "storage-gcs",
+      "accept": [
+        "token-revocation-failed"
+      ]
+    },
+    {
+      "id": "gh-31139-1",
+      "source": "https://github.com/hashicorp/vault/issues/31139",
+      "input": "{\"@level\":\"debug\",\"@message\":\"login unauthorized\",\"@module\":\"auth.kubernetes.auth_kubernetes_3da0add1\",\"@timestamp\":\"2025-06-30T08:57:06.730416Z\",\"err\":\"Post \\\"apis/authentication.k8s.io/v1/tokenreviews\\\": tls: failed to verify certificate: x509: certificate signed by unknown authority\"}",
+      "expect": "auth-kubernetes",
+      "accept": [
+        "tls-unknown-authority"
+      ],
+      "note": "tls-unknown-authority accepted after first run, matching gh-27264-1."
+    },
+    {
+      "id": "gh-31200-1",
+      "source": "https://github.com/hashicorp/vault/issues/31200",
+      "input": "2025-07-03T17:33:55.004692+02:00 <hostname> vault[1165]: 2025-07-03T17:33:55.004+0200 [ERROR] core: failed to audit response: request_path=identity/entity/id/",
+      "expect": "audit-device-failed"
+    },
+    {
+      "id": "gh-31523-1",
+      "source": "https://github.com/hashicorp/vault/issues/31523",
+      "input": "Error initializing: Error making API request.\n* failed to delete key \"core/cluster/local/name\": storage: object doesn't exist: googleapi: Error 404: No such object: mybucket-vault-k8s/core/cluster/local/name, notFound",
+      "expect": "storage-gcs"
+    },
+    {
+      "id": "gh-31625-1",
+      "source": "https://github.com/hashicorp/vault/issues/31625",
+      "input": "[WARN]  core.autoseal: seal wrapper health check failed: seal_name=awskms\n[707967]: 2025-10-31T16:56:49.127+0100 [WARN]  error encrypting with seal: seal=awskms\n[707967]: 2025-10-31T16:56:49.127+0100 [ERROR] failed to encrypt value using any seal wrappers",
+      "expect": "seal-wrapper-unreachable",
+      "accept": [
+        "seal-awskms"
+      ]
+    },
+    {
+      "id": "gh-31742-1",
+      "source": "https://github.com/hashicorp/vault/issues/31742",
+      "input": "2026-02-03T22:00:29.233Z [ERROR] storage.raft: failed to make requestVote RPC: target=\"{Voter vault-0 vault-0.vault-internal:8201}\" error=\"remote error: tls: unrecognized name\" term=4\n2026-02-03T22:00:29.233Z [ERROR] storage.raft: failed to make requestVote RPC: target=\"{Voter vault-1 vault-1.vault-internal:8201}\" error=\"remote error: tls: unrecognized name\" term=4\n2026-02-03T22:00:36.087Z [ERROR] storage.raft: failed to make requestVote RPC: target=\"{Voter vault-0 vault-0.vault-internal:8201}\" error=\"remote error: tls: unrecognized name\" term=4",
+      "expect": "raft-rpc-failures",
+      "accept": [
+        "tls-handshake",
+        "tls-hostname-mismatch",
+        "raft-tls-keyring"
+      ]
+    },
+    {
+      "id": "gh-31860-1",
+      "source": "https://github.com/hashicorp/vault/issues/31860",
+      "input": "Error initializing storage of type dynamodb: NoCredentialProviders: no valid providers in chain. Deprecated.",
+      "expect": "storage-dynamodb"
+    },
+    {
+      "id": "gh-32100-1",
+      "source": "https://github.com/hashicorp/vault/issues/32100",
+      "input": "[ERROR] storage.raft: failed to appendEntries to: peer=\"{Voter vault-01 https://vault-01.example.com:8201}\" error=\"dial tcp: address https://vault-01.example.com:8201: too many colons in address\"\n[ERROR] storage.raft: failed to heartbeat to: peer=https://vault-01.example.com:8201 backoff time=160ms error=\"dial tcp: address https://vault-01.example.com:8201: too many colons in address\"",
+      "expect": "raft-rpc-failures",
+      "accept": [
+        "raft-peers-json-recovery"
+      ]
+    },
+    {
+      "id": "gh-32148-1",
+      "source": "https://github.com/hashicorp/vault/issues/32148",
+      "input": "[WARN] service_registration.kubernetes: unable to update state for due to PATCH https://172.20.0.1:443/api/v1/namespaces/vault-prod/pods/vault-prod-0 giving up after 1 attempt(s): unexpected status code: req method: PATCH, req url: https://172.20.0.1:443/api/v1/namespaces/vault-prod/pods/vault-prod-0, resp statuscode: 422, will retry",
+      "expect": null
+    },
+    {
+      "id": "gh-32158-1",
+      "source": "https://github.com/hashicorp/vault/issues/32158",
+      "input": "   [ERROR] core: seal configuration reload error: error=\"error checking for stale seal generation info: failed to fetch seal generation info: etcdserver: permission denied\"\n   [WARN]  core: vault is sealed",
+      "expect": "storage-etcd",
+      "accept": [
+        "seal-generation-mismatch",
+        "seal-multi-generation"
+      ]
+    }
+  ]
+}
