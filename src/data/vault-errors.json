@@ -4071,7 +4071,7 @@
     },
     {
       "id": "auth-approle",
-      "title": "AppRole login or SecretID accessor failed",
+      "title": "AppRole login or secret_id error",
       "subsystem": "auth",
       "location": "internal",
       "patterns": [
@@ -4082,7 +4082,7 @@
         "SecretID is already registered",
         "failed to find accessor entry for secret_id_accessor"
       ],
-      "summary": "AppRole rejected the role_id/secret_id pair or source IP on login, or could not find the SecretID accessor during credential lookup/destruction.",
+      "summary": "AppRole rejected the role_id/secret_id pair, source IP, or secret_id_accessor lookup.",
       "internal_causes": [
         "secret_id (or its accessor) expired, was destroyed/revoked, exhausted secret_id_num_uses, or belongs to a different role.",
         "secret_id_bound_cidrs / token_bound_cidrs exclude the client."

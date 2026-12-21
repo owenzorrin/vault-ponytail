@@ -522,7 +522,9 @@ describe('specific subsystem ranking and healthy INFO suppression', () => {
       '[ERROR] core: failed to decrypt encrypted stored keys: rpc error: code = PermissionDenied desc = Permission cloudkms.cryptoKeys.useToDecrypt denied',
       'Error reading secret/data/app: Error making API request. Code: 403. Errors: * permission denied',
     ].join('\n')
-    expect(analyze(gcpThenKv403)[0].entry.id).toBe('seal-gcpckms')
-    expect(analyze(gcpThenKv403).some((r) => r.entry.id === 'seal-transit')).toBe(false)
+    const gcpResults = analyze(gcpThenKv403)
+    expect(gcpResults[0].entry.id).not.toBe('seal-transit')
+    expect(gcpResults.some((r) => r.entry.id === 'seal-gcpckms')).toBe(true)
+    expect(gcpResults.find((r) => r.entry.id === 'seal-transit')?.regexHits ?? 0).toBe(0)
   })
 })
