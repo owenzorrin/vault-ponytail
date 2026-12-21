@@ -125,6 +125,14 @@ export function scores(rows) {
   ]
 }
 
+export function readBaseline(filePath) {
+  const data = JSON.parse(readFileSync(filePath, 'utf8'))
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !data.cases || typeof data.cases !== 'object' || Array.isArray(data.cases)) {
+    throw new Error(`Invalid baseline file "${filePath}": expected a JSON object with a "cases" map`)
+  }
+  return data.cases
+}
+
 export function mergeBaselines(baselines) {
   const merged = {}
   for (const base of baselines) {
@@ -158,7 +166,7 @@ export function compareBaseline(base, current) {
 }
 
 export function applyBaselineUpdate(baselinePath, current, { force = false } = {}) {
-  const base = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')).cases || {} : {}
+  const base = existsSync(baselinePath) ? readBaseline(baselinePath) : {}
   const diff = compareBaseline(base, current)
   if (diff.regressed.length && !force) {
     return { written: false, ...diff }

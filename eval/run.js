@@ -21,6 +21,7 @@ import {
   formatExpected,
   isCurated,
   mergeBaselines,
+  readBaseline,
   scores,
 } from './lib.js'
 
@@ -102,7 +103,7 @@ let exitCode = 0
 let reportedRegressions = false
 
 if (flag('--check')) {
-  const base = mergeBaselines(checkBaselinePaths.map((p) => JSON.parse(readFileSync(p, 'utf8')).cases))
+  const base = mergeBaselines(checkBaselinePaths.map(readBaseline))
   const { regressed, improved, added } = compareBaseline(base, current)
   if (regressed.length) {
     exitCode = 1

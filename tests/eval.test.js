@@ -11,6 +11,7 @@ import {
   findSplitLeaks,
   formatExpected,
   mergeBaselines,
+  readBaseline,
   scores,
 } from '../eval/lib.js'
 
@@ -132,6 +133,21 @@ describe('eval: baseline ratchet and --update protection', () => {
       c: { pass: true, docs: false },
     })
     expect(diff.regressed).toEqual(['a (match)', 'b (match)', 'c (docs)'])
+  })
+
+  it('readBaseline throws on files missing a valid cases map', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vault-ponytail-eval-'))
+    try {
+      const reportPath = join(dir, 'report.json')
+      writeFileSync(reportPath, JSON.stringify([{ id: 'gh-1', pass: true }]))
+      expect(() => readBaseline(reportPath)).toThrow(/Invalid baseline file/)
+
+      const emptyObjPath = join(dir, 'empty.json')
+      writeFileSync(emptyObjPath, JSON.stringify({}))
+      expect(() => readBaseline(emptyObjPath)).toThrow(/Invalid baseline file/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 
