@@ -5,13 +5,14 @@ logs it has never seen, because the patterns were written from those examples. T
 log snippets that people pasted into [hashicorp/vault issues](https://github.com/hashicorp/vault/issues).
 
 ```bash
-npm run eval                 # scores and every failing case
-npm run eval -- --check      # also fail (exit 1) if a case that passed in baseline.json fails now
-npm run eval -- --update     # record the current results in baseline.json
+npm run eval                         # scores and every failing case
+npm run eval -- --check              # also fail (exit 1) if a case that passed in baseline.json fails now
+npm run eval -- --check --baseline F # compare against baseline file F (used by CI against the base branch)
+npm run eval -- --update             # record improvements in baseline.json (refuses if any case regressed)
 npm run eval -- --json out.json
 ```
 
-CI runs `--check` on every pull request and writes the report to the job summary.
+CI runs `--check` against the base branch's `eval/baseline.json` on every pull request and writes the report to the job summary.
 
 ## Cases
 
@@ -42,7 +43,7 @@ a different entry. Each of those has a `note` saying why.
 
 The matcher runs with no Vault version selected, because the cases span Vault 0.x to 1.20.
 
-**Holdout.** One case in five, chosen by a hash of its id, is reported separately. When you tune patterns or
+**Holdout.** Cases are grouped by source issue and shared normalized diagnostic lines, and roughly one group in five (chosen by a hash of the group's canonical id) is held out and reported separately so duplicate wordings never straddle the split. When you tune patterns or
 scoring weights, look at the failing cases in the other four fifths only. A change that helps those but not the
 holdout is fitting the test set rather than improving the matcher.
 

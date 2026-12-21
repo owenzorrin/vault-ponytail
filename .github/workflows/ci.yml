@@ -14,5 +14,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run eval -- --check
+      - name: Check eval against base branch baseline
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          if git show "origin/${BASE_REF}:eval/baseline.json" > /tmp/base-baseline.json 2>/dev/null; then
+            npm run eval -- --check --baseline /tmp/base-baseline.json
+          else
+            npm run eval -- --check
+          fi
       - run: npm run build
