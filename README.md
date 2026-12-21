@@ -5,7 +5,7 @@ inside Vault (config, state, policy, usage) or outside it (storage backend, KMS/
 
 Everything runs in the browser. Nothing you paste leaves the page.
 
-**[Live Demo Link](https://owenzorrin.github.io/vault-ponytail/)**
+**[Live Demo Link](https://owenzorrin.github.io/vault-ponytail/)** · **[Changelog](CHANGELOG.md)**
 ![Vault Ponytail results](screenshots/results.png)
 
 ## Features
