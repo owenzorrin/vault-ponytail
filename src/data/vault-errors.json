@@ -4071,7 +4071,7 @@
     },
     {
       "id": "auth-approle",
-      "title": "AppRole login failed",
+      "title": "AppRole login or SecretID accessor failed",
       "subsystem": "auth",
       "location": "internal",
       "patterns": [
@@ -4082,9 +4082,9 @@
         "SecretID is already registered",
         "failed to find accessor entry for secret_id_accessor"
       ],
-      "summary": "AppRole rejected the role_id/secret_id pair or the source IP.",
+      "summary": "AppRole rejected the role_id/secret_id pair or source IP on login, or could not find the SecretID accessor during credential lookup/destruction.",
       "internal_causes": [
-        "secret_id expired, used up (secret_id_num_uses) or from another role.",
+        "secret_id (or its accessor) expired, was destroyed/revoked, exhausted secret_id_num_uses, or belongs to a different role.",
         "secret_id_bound_cidrs / token_bound_cidrs exclude the client."
       ],
       "external_causes": [
@@ -4092,11 +4092,11 @@
       ],
       "troubleshooting_steps": [
         {
-          "step": "Look up the secret ID accessor",
-          "command": "vault write auth/approle/role/<role>/secret-id-accessor/lookup secret_id_accessor=<accessor>"
+          "step": "List active SecretID accessors on the role (to verify whether the accessor still exists under this role)",
+          "command": "vault list auth/approle/role/<role>/secret-id"
         },
         {
-          "step": "Read role constraints",
+          "step": "Read role constraints (TTL, num_uses, bound CIDRs)",
           "command": "vault read auth/approle/role/<role>"
         },
         {
