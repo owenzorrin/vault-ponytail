@@ -8,11 +8,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run eval -- --check
+      - name: Check eval against PR and base branch baselines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            BASE_COMMIT="HEAD^1"
+          else
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            BASE_COMMIT="$BASE_SHA"
+          fi
+          if git show "${BASE_COMMIT}:eval/baseline.json" > /tmp/base-baseline.json 2>/dev/null; then
+            npm run eval -- --check --baseline eval/baseline.json --baseline /tmp/base-baseline.json
+          else
+            npm run eval -- --check
+          fi
       - run: npm run build
